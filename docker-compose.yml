@@ -6,3 +6,19 @@ services:
     # Mount frames/ so you can swap or override frame configs without rebuilding
     volumes:
       - ./frames:/app/frames:ro
+    develop:
+      watch:
+        # Python source: sync into the container, then restart so the new code
+        # is picked up.  (No --reload needed on uvicorn.)
+        - action: sync+restart
+          path: ./app
+          target: /app/app
+        # Static assets are served fresh on next request — sync alone is enough.
+        - action: sync
+          path: ./static
+          target: /app/static
+        # Things that change the image itself trigger a full rebuild.
+        - action: rebuild
+          path: ./pyproject.toml
+        - action: rebuild
+          path: ./Dockerfile

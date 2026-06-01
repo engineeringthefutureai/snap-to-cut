@@ -20,6 +20,27 @@ PX_PER_MM = 10.0          # rectified canvas resolution
 REPROJ_ERR_THRESHOLD = 2.0  # pixels RMS
 FOREGROUND_MAX_RATIO = 0.60
 FOREGROUND_MIN_RATIO = 0.001
+POTRACE_SUBPIXEL = 10     # potrace's -u (default 10): output coords are 10× pixels
+# Smoothness knobs (see `man potrace`):
+#   alphamax:    corner threshold; higher = smoother corners. potrace default 1.0, max 1.334.
+#   opttolerance: bezier-fit tolerance for curve optimization. potrace default 0.2.
+#   turdsize:    suppress speckles smaller than N pixels² in the rectified canvas.
+#                potrace default 2; we run at PX_PER_MM=10 so 10 ≈ 0.1 mm² of noise.
+POTRACE_ALPHAMAX = 1.334
+POTRACE_OPTTOLERANCE = 5.0  # bigger = longer, smoother Béziers; default 0.2
+POTRACE_TURDSIZE = 100      # px² in the rectified canvas. At PX_PER_MM=10,
+                            # 1 mm² = 100 px², so this suppresses up to ~1 mm² speckles.
+# Smooth the *binary* edge after Otsu (not the grayscale beforehand), so thin
+# strokes — which Otsu already picked up — aren't averaged below threshold and
+# erased.  The blur is followed by a low-cutoff re-binarization: lower cutoff
+# preserves thinner features at the cost of slight edge fattening.
+#   sigma 2.0 px ≈ 0.2 mm feathering (at PX_PER_MM=10)
+#   cutoff 50/255: ~1 px (0.1 mm) strokes still survive the round-trip.
+PRETRACE_BLUR_SIGMA_PX = 2.0
+PRETRACE_REBINARIZE_CUTOFF = 50
+# Mask a small extra margin around each marker's nominal rectangle, to absorb
+# print bleed and sub-mm homography wobble at the marker edge.
+MARKER_MASK_MARGIN_MM = 1.0
 
 
 class PipelineError(Exception):
@@ -167,6 +188,11 @@ def rectify(img_rgb: np.ndarray, H: np.ndarray, frame: FrameSpec) -> np.ndarray:
 def threshold(warped: np.ndarray) -> np.ndarray:
     gray = cv2.cvtColor(warped, cv2.COLOR_RGB2GRAY)
     _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    if PRETRACE_BLUR_SIGMA_PX > 0:
+        # Round off staircase aliasing on the binary edge without dropping
+        # the thin strokes Otsu just detected.  ksize=(0,0) → kernel from sigma.
+        smoothed = cv2.GaussianBlur(binary, (0, 0), PRETRACE_BLUR_SIGMA_PX)
+        _, binary = cv2.threshold(smoothed, PRETRACE_REBINARIZE_CUTOFF, 255, cv2.THRESH_BINARY)
 
     total = binary.size
     fg = int(np.sum(binary > 0))
@@ -184,6 +210,28 @@ def threshold(warped: np.ndarray) -> np.ndarray:
             f"Foreground is {ratio:.4%} of canvas — no drawing detected.",
         )
 
+    return binary
+
+
+# ── Stage 5b: mask marker rectangles out of the binary ─────────────────────
+#
+# Per CLAUDE.md §6, `corner_mm` is the *top-left* of each marker; markers
+# extend +x/+y by `marker_length_mm`.  Markers whose rectangle falls outside
+# the capture area are no-ops after clipping.
+
+def mask_markers(binary: np.ndarray, frame: FrameSpec) -> np.ndarray:
+    canvas_h, canvas_w = binary.shape[:2]
+    side_px = int(round(frame.marker_length_mm * PX_PER_MM))
+    margin_px = int(round(MARKER_MASK_MARGIN_MM * PX_PER_MM))
+    for m in frame.markers:
+        x0 = int(round(m.corner_mm[0] * PX_PER_MM)) - margin_px
+        y0 = int(round(m.corner_mm[1] * PX_PER_MM)) - margin_px
+        x1 = x0 + side_px + 2 * margin_px
+        y1 = y0 + side_px + 2 * margin_px
+        x0, y0 = max(0, x0), max(0, y0)
+        x1, y1 = min(canvas_w, x1), min(canvas_h, y1)
+        if x1 > x0 and y1 > y0:
+            binary[y0:y1, x0:x1] = 0
     return binary
 
 
@@ -210,7 +258,14 @@ def trace(binary: np.ndarray) -> List[str]:
 
     try:
         result = subprocess.run(
-            ["potrace", "-b", "svg", "-o", "-", "--flat", "-"],
+            [
+                "potrace", "-b", "svg",
+                "-u", str(POTRACE_SUBPIXEL),
+                "--alphamax", f"{POTRACE_ALPHAMAX}",
+                "--opttolerance", f"{POTRACE_OPTTOLERANCE}",
+                "--turdsize", str(POTRACE_TURDSIZE),
+                "-o", "-", "--flat", "-",
+            ],
             input=pbm_data,
             capture_output=True,
             timeout=60,
@@ -239,20 +294,95 @@ def _extract_paths(svg_text: str) -> List[str]:
     return _PATH_RE.findall(svg_text)
 
 
-# ── Stage 7: scale px → mm and return path data ─────────────────────────────
+# ── Stage 7: bake potrace's transform + px→mm into the path coordinates ─────
+#
+# Potrace's SVG backend emits coordinates in *deci-pixels* (POTRACE_SUBPIXEL=10)
+# and wraps them in `<g transform="translate(0,H_px) scale(0.1,-0.1)">`, which
+# scales them back to pixels and flips Y.  We discard that wrapper and bake the
+# transform into the numbers themselves (per §8: "no transforms, mm in the
+# coordinates").  The combined scale that takes one potrace unit to one mm is:
+#
+#     scale = 1 / (POTRACE_SUBPIXEL * PX_PER_MM)
+#
+# Y handling depends on the command's mode: absolute commands (uppercase M/L/C…)
+# need `y_mm = H_mm − y·scale`; relative commands (lowercase m/l/c…) just need
+# the sign flipped, since a `translate` cancels out across a delta.
 
-def scale_paths_to_mm(paths_px: List[str]) -> List[str]:
-    """Convert potrace pixel-coordinate path data to mm coordinates."""
-    scale = 1.0 / PX_PER_MM
+# Token = a single command letter OR a number (signed, optional fraction, exponent).
+_PATH_TOKEN_RE = re.compile(
+    r"([MmLlCcQqAaSsTtHhVvZz])"
+    r"|(-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?)"
+)
 
-    def replace_numbers(m: re.Match) -> str:
-        return f"{float(m.group()) * scale:.4f}"
+# Per-command argument layout:
+#   'x'/'y' — coordinate (scaled; Y is flipped per mode)
+#   'r'     — non-coord scalar that still scales (arc radius)
+#   'a'     — angle in degrees (untouched)
+#   'f'     — flag (untouched)
+_PATH_CMD_ARGS = {
+    "M": ("abs", ("x", "y")),  "m": ("rel", ("x", "y")),
+    "L": ("abs", ("x", "y")),  "l": ("rel", ("x", "y")),
+    "T": ("abs", ("x", "y")),  "t": ("rel", ("x", "y")),
+    "C": ("abs", ("x", "y", "x", "y", "x", "y")),
+    "c": ("rel", ("x", "y", "x", "y", "x", "y")),
+    "Q": ("abs", ("x", "y", "x", "y")),
+    "q": ("rel", ("x", "y", "x", "y")),
+    "S": ("abs", ("x", "y", "x", "y")),
+    "s": ("rel", ("x", "y", "x", "y")),
+    "H": ("abs", ("x",)),  "h": ("rel", ("x",)),
+    "V": ("abs", ("y",)),  "v": ("rel", ("y",)),
+    "A": ("abs", ("r", "r", "a", "f", "f", "x", "y")),
+    "a": ("rel", ("r", "r", "a", "f", "f", "x", "y")),
+    "Z": ("none", ()),  "z": ("none", ()),
+}
 
-    result = []
-    for d in paths_px:
-        scaled = re.sub(r"-?\d+(?:\.\d+)?(?:e[+-]?\d+)?", replace_numbers, d)
-        result.append(scaled)
-    return result
+
+def _potrace_path_to_mm(d: str, height_mm: float, scale: float) -> str:
+    tokens = list(_PATH_TOKEN_RE.finditer(d))
+    out: List[str] = []
+    i = 0
+    cmd: str | None = None
+
+    while i < len(tokens):
+        cmd_tok = tokens[i].group(1)
+        if cmd_tok is not None:
+            cmd = cmd_tok
+            out.append(cmd)
+            i += 1
+            if cmd in ("Z", "z"):
+                cmd = None
+            continue
+
+        if cmd is None:
+            break  # stray number before any command — give up
+
+        mode, layout = _PATH_CMD_ARGS[cmd]
+        for kind in layout:
+            if i >= len(tokens) or tokens[i].group(2) is None:
+                return " ".join(out)
+            v = float(tokens[i].group(2))
+            if kind in ("x", "r"):
+                nv = v * scale
+            elif kind == "y":
+                nv = height_mm - v * scale if mode == "abs" else -v * scale
+            else:  # 'a' or 'f' — leave as-is
+                nv = v
+            out.append(f"{nv:.4f}")
+            i += 1
+
+        # SVG implicit-command rule: after the first pair of M/m, subsequent
+        # implicit pairs are treated as L/l.
+        if cmd == "M":
+            cmd = "L"
+        elif cmd == "m":
+            cmd = "l"
+
+    return " ".join(out)
+
+
+def scale_paths_to_mm(paths: List[str], height_mm: float) -> List[str]:
+    scale = 1.0 / (POTRACE_SUBPIXEL * PX_PER_MM)
+    return [_potrace_path_to_mm(d, height_mm, scale) for d in paths]
 
 
 # ── Full pipeline ────────────────────────────────────────────────────────────
@@ -264,6 +394,7 @@ def run_pipeline(image_data: bytes, frame: FrameSpec) -> List[str]:
     H = compute_homography(found_ids, refined, frame)
     warped = rectify(img, H, frame)
     binary = threshold(warped)
+    binary = mask_markers(binary, frame)
     paths_px = trace(binary)
-    paths_mm = scale_paths_to_mm(paths_px)
+    paths_mm = scale_paths_to_mm(paths_px, frame.height_mm)
     return paths_mm

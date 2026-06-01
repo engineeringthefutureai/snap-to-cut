@@ -97,16 +97,31 @@ def test_pbm_black_pixel():
 
 
 # ── scale_paths_to_mm ─────────────────────────────────────────────────────────
+#
+# Combined scale is 1/(POTRACE_SUBPIXEL × PX_PER_MM) = 1/100.  Absolute Y is
+# flipped against height_mm; relative Y is just sign-flipped.
 
-def test_scale_paths():
-    # At PX_PER_MM=10, 100 px → 10 mm
-    paths_px = ["M 100 200 L 300 400 Z"]
-    paths_mm = scale_paths_to_mm(paths_px)
-    nums = [float(x) for x in re.findall(r"[\d.]+", paths_mm[0])]
-    assert nums[0] == pytest.approx(10.0)
-    assert nums[1] == pytest.approx(20.0)
-    assert nums[2] == pytest.approx(30.0)
-    assert nums[3] == pytest.approx(40.0)
+def test_scale_paths_absolute_flips_y():
+    out = scale_paths_to_mm(["M 100 200 L 300 400 Z"], height_mm=120.0)
+    nums = [float(x) for x in re.findall(r"-?\d+\.?\d*", out[0])]
+    # M abs: x=100/100=1.0, y=120-200/100=118.0
+    assert nums[0] == pytest.approx(1.0)
+    assert nums[1] == pytest.approx(118.0)
+    # L abs: x=3.0, y=120-4.0=116.0
+    assert nums[2] == pytest.approx(3.0)
+    assert nums[3] == pytest.approx(116.0)
+
+
+def test_scale_paths_relative_sign_flips_y():
+    # potrace mostly emits relative commands; relative dy is just sign-flipped.
+    out = scale_paths_to_mm(["M 0 1200 l 100 -100 Z"], height_mm=120.0)
+    nums = [float(x) for x in re.findall(r"-?\d+\.?\d*", out[0])]
+    # M abs: (0, 120-12=108)
+    assert nums[0] == pytest.approx(0.0)
+    assert nums[1] == pytest.approx(108.0)
+    # l rel: dx=1.0, dy=-(-100)/100=1.0
+    assert nums[2] == pytest.approx(1.0)
+    assert nums[3] == pytest.approx(1.0)
 
 
 # ── API integration (no real photo) ─────────────────────────────────────────

@@ -1,10 +1,7 @@
 """Tests for SVG assembly (§8 contract)."""
-import re
 import xml.etree.ElementTree as ET
 
-import pytest
-
-from app.svg import build_svg, CAL_SIZE_MM
+from app.svg import build_svg
 
 
 def _make_svg(paths=None):
@@ -38,31 +35,11 @@ def test_svg_has_trace_group():
     assert len(paths) == 2
 
 
-def test_svg_calibration_group_present():
+def test_svg_no_calibration_group():
     svg = _make_svg()
     root = ET.fromstring(svg)
     cal_g = root.find(".//{http://www.w3.org/2000/svg}g[@id='calibration']")
-    assert cal_g is not None
-
-
-def test_svg_calibration_square_50mm():
-    svg = _make_svg()
-    root = ET.fromstring(svg)
-    cal_g = root.find(".//{http://www.w3.org/2000/svg}g[@id='calibration']")
-    rect = cal_g.find("{http://www.w3.org/2000/svg}rect")
-    assert rect is not None
-    assert float(rect.get("width")) == pytest.approx(CAL_SIZE_MM)
-    assert float(rect.get("height")) == pytest.approx(CAL_SIZE_MM)
-
-
-def test_svg_calibration_title():
-    svg = _make_svg()
-    root = ET.fromstring(svg)
-    cal_g = root.find(".//{http://www.w3.org/2000/svg}g[@id='calibration']")
-    title = cal_g.find("{http://www.w3.org/2000/svg}title")
-    assert title is not None
-    assert "50" in title.text
-    assert "mm" in title.text.lower()
+    assert cal_g is None
 
 
 def test_svg_no_transform_scale():
