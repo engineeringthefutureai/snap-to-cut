@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Snap to Cut</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: sans-serif; background: #f5f5f5; min-height: 100vh;
+           display: flex; align-items: center; justify-content: center; }
+    .card { background: #fff; border-radius: 12px; padding: 2rem;
+            max-width: 420px; width: 100%; box-shadow: 0 2px 16px rgba(0,0,0,.12); }
+    h1 { font-size: 1.5rem; margin-bottom: .25rem; }
+    p.sub { color: #666; font-size: .9rem; margin-bottom: 1.5rem; }
+    label.file-btn {
+      display: block; background: #1a73e8; color: #fff;
+      text-align: center; padding: .85rem 1rem; border-radius: 8px;
+      cursor: pointer; font-size: 1rem; transition: background .15s;
+    }
+    label.file-btn:hover { background: #1558b0; }
+    input[type=file] { display: none; }
+    #preview { margin-top: 1rem; max-width: 100%; border-radius: 6px;
+               display: none; }
+    #status { margin-top: 1rem; font-size: .9rem; color: #333; min-height: 1.4em; }
+    #status.error { color: #c0392b; }
+    #status.ok { color: #27ae60; }
+    button#submit-btn {
+      display: none; width: 100%; margin-top: 1rem;
+      background: #27ae60; color: #fff; border: none;
+      padding: .85rem 1rem; border-radius: 8px;
+      font-size: 1rem; cursor: pointer; transition: background .15s;
+    }
+    button#submit-btn:hover { background: #1e8449; }
+    button#submit-btn:disabled { background: #aaa; cursor: default; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h1>Snap to Cut</h1>
+  <p class="sub">Photo of your drawing inside the marker frame → cut-ready SVG</p>
+
+  <label class="file-btn" for="photo-input">
+    📷 Choose / Take Photo
+  </label>
+  <input type="file" id="photo-input" accept="image/*" capture="environment">
+
+  <img id="preview" alt="Selected photo preview">
+  <button id="submit-btn">Trace →</button>
+  <div id="status"></div>
+</div>
+
+<script>
+  const input = document.getElementById('photo-input');
+  const preview = document.getElementById('preview');
+  const submitBtn = document.getElementById('submit-btn');
+  const status = document.getElementById('status');
+
+  input.addEventListener('change', () => {
+    const file = input.files[0];
+    if (!file) return;
+    preview.src = URL.createObjectURL(file);
+    preview.style.display = 'block';
+    submitBtn.style.display = 'block';
+    status.textContent = '';
+    status.className = '';
+  });
+
+  submitBtn.addEventListener('click', async () => {
+    const file = input.files[0];
+    if (!file) return;
+
+    submitBtn.disabled = true;
+    status.className = '';
+    status.textContent = 'Uploading and tracing…';
+
+    const form = new FormData();
+    form.append('photo', file);
+
+    try {
+      const resp = await fetch('/trace', { method: 'POST', body: form });
+
+      if (resp.ok) {
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'trace.svg';
+        a.click();
+        URL.revokeObjectURL(url);
+        status.textContent = 'Done! SVG downloaded.';
+        status.className = 'ok';
+      } else {
+        const err = await resp.json();
+        status.textContent = `Error [${err.stage}]: ${err.error}`;
+        status.className = 'error';
+      }
+    } catch (e) {
+      status.textContent = `Network error: ${e.message}`;
+      status.className = 'error';
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
