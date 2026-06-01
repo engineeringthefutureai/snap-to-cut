@@ -90,17 +90,18 @@ The frame is a single config object, e.g. `frames/default.json`:
 
 ```json
 {
-  "name": "default-a4",
+  "name": "default",
   "aruco_dict": "DICT_4X4_50",
-  "marker_length_mm": 30.0,
+  "marker_length_mm": 12.7,
   "surface": "wood",
+  "burn_margin_mm": 6.35,
   "markers": [
-    { "id": 0, "corner_mm": [0.0,   0.0]   },
-    { "id": 1, "corner_mm": [263.0, 0.0]   },
-    { "id": 2, "corner_mm": [263.0, 173.0] },
-    { "id": 3, "corner_mm": [0.0,   173.0] }
+    { "id": 0, "corner_mm": [-15.875, -15.875] },
+    { "id": 1, "corner_mm": [231.775, -15.875] },
+    { "id": 2, "corner_mm": [231.775,  168.275] },
+    { "id": 3, "corner_mm": [-15.875,  168.275] }
   ],
-  "capture_area_mm": { "width": 263.0, "height": 173.0 }
+  "capture_area_mm": { "width": 228.6, "height": 165.1 }
 }
 ```
 
@@ -108,6 +109,15 @@ The frame is a single config object, e.g. `frames/default.json`:
   coordinate system, origin at the top-left of the usable capture area, +x right,
   +y down (matches SVG and image conventions; no axis flips anywhere in the
   pipeline).
+- **Markers sit fully outside the capture area**, centered in the four corner
+  squares of the frame border. With a 3/4 in border and 1/2 in markers the
+  inset from outer edge is (3/4 − 1/2)/2 = 1/8 in. Corner markers therefore have
+  negative coordinates on the sides where they extend beyond the capture-area
+  edge.
+- `burn_margin_mm` is the width of the perimeter strip masked out of the
+  warped binary before potrace runs — needed for laser-cut frames where the
+  inner-cutout edge is charred and would otherwise be traced as a contour
+  around the whole drawing. Paper frames set this to 0.
 - The four marker corners (4 markers × 4 corners = 16 point correspondences)
   feed the homography. More markers = better distortion averaging; four is the
   floor.

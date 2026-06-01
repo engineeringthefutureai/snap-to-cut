@@ -31,14 +31,23 @@ POTRACE_ALPHAMAX = 1.334
 POTRACE_OPTTOLERANCE = 5.0  # bigger = longer, smoother Béziers; default 0.2
 POTRACE_TURDSIZE = 100      # px² in the rectified canvas. At PX_PER_MM=10,
                             # 1 mm² = 100 px², so this suppresses up to ~1 mm² speckles.
-# Smooth the *binary* edge after Otsu (not the grayscale beforehand), so thin
-# strokes — which Otsu already picked up — aren't averaged below threshold and
-# erased.  The blur is followed by a low-cutoff re-binarization: lower cutoff
-# preserves thinner features at the cost of slight edge fattening.
+# Smooth the binary edge after thresholding (not the grayscale beforehand), so
+# thin strokes — which threshold already picked up — aren't averaged below
+# threshold and erased.  The blur is followed by a low-cutoff re-binarization:
+# lower cutoff preserves thinner features at the cost of slight edge fattening.
 #   sigma 2.0 px ≈ 0.2 mm feathering (at PX_PER_MM=10)
 #   cutoff 50/255: ~1 px (0.1 mm) strokes still survive the round-trip.
 PRETRACE_BLUR_SIGMA_PX = 2.0
 PRETRACE_REBINARIZE_CUTOFF = 50
+# Adaptive threshold instead of Otsu — global Otsu collapses to all-foreground
+# on one side when the photo is unevenly lit (shadow vs. bright).  Adaptive
+# computes a local threshold per pixel from a Gaussian-weighted neighborhood.
+#   block size 51 px ≈ 5 mm at PX_PER_MM=10 (must be odd).  Bigger = more
+#     global (better for uniform background, worse for uneven lighting).
+#   C: constant subtracted from the local mean.  Higher = stricter foreground
+#     (less noise but thin strokes may drop).
+ADAPTIVE_BLOCK_SIZE_PX = 51
+ADAPTIVE_C = 10
 # Mask a small extra margin around each marker's nominal rectangle, to absorb
 # print bleed and sub-mm homography wobble at the marker edge.
 MARKER_MASK_MARGIN_MM = 1.0
@@ -199,10 +208,18 @@ def rectify(img_rgb: np.ndarray, H: np.ndarray, frame: FrameSpec) -> np.ndarray:
 
 def threshold(warped: np.ndarray) -> np.ndarray:
     gray = cv2.cvtColor(warped, cv2.COLOR_RGB2GRAY)
-    _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    # Adaptive (per-neighborhood) threshold — tolerates uneven lighting that
+    # global Otsu cannot.
+    binary = cv2.adaptiveThreshold(
+        gray, 255,
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv2.THRESH_BINARY_INV,
+        ADAPTIVE_BLOCK_SIZE_PX,
+        ADAPTIVE_C,
+    )
     if PRETRACE_BLUR_SIGMA_PX > 0:
         # Round off staircase aliasing on the binary edge without dropping
-        # the thin strokes Otsu just detected.  ksize=(0,0) → kernel from sigma.
+        # thin strokes.  ksize=(0,0) → kernel size derived from sigma.
         smoothed = cv2.GaussianBlur(binary, (0, 0), PRETRACE_BLUR_SIGMA_PX)
         _, binary = cv2.threshold(smoothed, PRETRACE_REBINARIZE_CUTOFF, 255, cv2.THRESH_BINARY)
 
@@ -244,6 +261,27 @@ def mask_markers(binary: np.ndarray, frame: FrameSpec) -> np.ndarray:
         x1, y1 = min(canvas_w, x1), min(canvas_h, y1)
         if x1 > x0 and y1 > y0:
             binary[y0:y1, x0:x1] = 0
+    return binary
+
+
+# ── Stage 5c: mask the burn perimeter ──────────────────────────────────────
+#
+# For laser-cut rigid frames, the inner-cutout edge is charred from the cut.
+# After warpPerspective the burn line lands at the canvas edges and looks like
+# a thin dark perimeter to potrace, which traces it as a closed contour around
+# the whole drawing.  Zero out a strip of `frame.burn_margin_mm` along each
+# edge before tracing.  Paper frames have burn_margin_mm=0 → no-op.
+
+def mask_burn_perimeter(binary: np.ndarray, frame: FrameSpec) -> np.ndarray:
+    margin_px = int(round(frame.burn_margin_mm * PX_PER_MM))
+    if margin_px <= 0:
+        return binary
+    h, w = binary.shape[:2]
+    margin_px = min(margin_px, h // 2, w // 2)
+    binary[:margin_px, :] = 0
+    binary[h - margin_px:, :] = 0
+    binary[:, :margin_px] = 0
+    binary[:, w - margin_px:] = 0
     return binary
 
 
@@ -690,6 +728,7 @@ def trace_to_polylines(image_data: bytes, frame: FrameSpec) -> TraceResult:
     warped = rectify(img, H, frame)
     binary = threshold(warped)
     binary = mask_markers(binary, frame)
+    binary = mask_burn_perimeter(binary, frame)
     paths_raw = trace(binary)
 
     scale = 1.0 / (POTRACE_SUBPIXEL * PX_PER_MM)

@@ -34,6 +34,7 @@ class FrameSpec:
     markers: List[MarkerSpec]
     width_mm: float
     height_mm: float
+    burn_margin_mm: float = 0.0  # zero = legacy paper frames, no perimeter mask
 
     @property
     def marker_ids(self) -> List[int]:
@@ -73,4 +74,5 @@ def load_frame(name: str = "default") -> FrameSpec:
         markers=markers,
         width_mm=float(data["capture_area_mm"]["width"]),
         height_mm=float(data["capture_area_mm"]["height"]),
+        burn_margin_mm=float(data.get("burn_margin_mm", 0.0)),
     )
