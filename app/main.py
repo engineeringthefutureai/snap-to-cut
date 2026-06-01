@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .frame import load_frame
-from .pipeline import PipelineError, run_pipeline
+from .pipeline import PipelineError, emit_paths, trace_to_polylines
 from .svg import build_svg
 
 logging.basicConfig(
@@ -37,7 +37,6 @@ async def healthz():
 async def trace_endpoint(
     photo: UploadFile = File(...),
     frame: str = Form("default"),
-    fit_primitives: bool = Form(False),
 ):
     try:
         frame_spec = load_frame(frame)
@@ -50,25 +49,26 @@ async def trace_endpoint(
     image_data = await photo.read()
 
     try:
-        paths_mm = run_pipeline(
-            image_data, frame_spec, fit_primitives=fit_primitives
-        )
+        grouped_polys = trace_to_polylines(image_data, frame_spec)
     except PipelineError as exc:
         return JSONResponse(
             status_code=422,
             content={"stage": exc.stage, "error": exc.message},
         )
-    except Exception as exc:
+    except Exception:
         logging.getLogger(__name__).exception("Unexpected pipeline error")
         return JSONResponse(
             status_code=500,
             content={"stage": "internal", "error": "Internal server error"},
         )
 
-    svg = build_svg(paths_mm, frame_spec.width_mm, frame_spec.height_mm)
+    variants = {
+        mode: build_svg(
+            emit_paths(grouped_polys, mode),
+            frame_spec.width_mm,
+            frame_spec.height_mm,
+        )
+        for mode in ("simplified", "primitives", "primitives_split")
+    }
 
-    return Response(
-        content=svg,
-        media_type="image/svg+xml",
-        headers={"Content-Disposition": 'attachment; filename="trace.svg"'},
-    )
+    return JSONResponse(content=variants)

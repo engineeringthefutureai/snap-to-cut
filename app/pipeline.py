@@ -524,60 +524,82 @@ def _polyline_subpath(pts: List[Tuple[float, float]]) -> str:
     return " ".join(parts)
 
 
-def _polylines_to_path_data(
-    polys: List[List[Tuple[float, float]]],
-    fit_primitives: bool,
-) -> str:
-    """Emit one path-data string holding all polylines as separate subpaths
-    (so evenodd fill keeps the outer/hole topology).  When `fit_primitives`
-    is set, each contour is first tested as a circle; on a good fit, it's
-    emitted as an arc-based subpath instead of a polyline."""
-    subpaths: List[str] = []
-    for pts in polys:
-        if fit_primitives:
-            fit = _fit_circle(pts)
-            if fit is not None and fit[3] < PRIMITIVE_FIT_TOLERANCE_MM:
-                cx, cy, r, _ = fit
-                subpaths.append(_circle_subpath(cx, cy, r))
-                continue
-        sub = _polyline_subpath(pts)
-        if sub:
-            subpaths.append(sub)
-    return " ".join(subpaths)
+Polyline = List[Tuple[float, float]]
+ContourGroup = List[Polyline]            # subpaths from one potrace path
+GroupedPolys = List[ContourGroup]        # all input paths after flatten+simplify
+SvgPathGroup = Tuple[str, List[str]]     # (group_id, [path_data, ...])
 
 
-def scale_paths_to_mm(
-    paths_raw: List[str],
-    height_mm: float,
-    *,
-    fit_primitives: bool = False,
-) -> List[str]:
-    """Flatten potrace's Bézier paths into simplified mm polylines.
+# Three emit modes — see EmitMode docs below.
+EmitMode = str  # 'simplified' | 'primitives' | 'primitives_split'
 
-    Returns one output `d=` string per input path; subpaths inside an input
-    path stay together so outer-with-holes (evenodd) topology survives.
-    When `fit_primitives` is true, contours that fit a circle within
-    PRIMITIVE_FIT_TOLERANCE_MM are emitted as arc-based circles instead."""
-    scale = 1.0 / (POTRACE_SUBPIXEL * PX_PER_MM)
-    out: List[str] = []
-    for d in paths_raw:
-        polys = _potrace_path_to_polylines(
-            d, height_mm, scale, BEZIER_SAMPLES_PER_CURVE
-        )
-        polys = _simplify_polylines(polys, SIMPLIFY_TOLERANCE_MM)
-        if polys:
-            out.append(_polylines_to_path_data(polys, fit_primitives))
-    return out
+
+def emit_paths(grouped_polys: GroupedPolys, mode: EmitMode) -> List[SvgPathGroup]:
+    """Build SVG path-data strings from simplified polylines.
+
+    Returns a list of `(group_id, [path_data, ...])` tuples — one entry per
+    SVG `<g>` group to emit.  Modes:
+
+    * `simplified` — every contour stays a polyline.  One <g id="trace">.
+    * `primitives` — contours that fit a circle become arc subpaths *inside*
+      the same path as their sibling polylines (so evenodd hole topology is
+      preserved).  One <g id="trace">.
+    * `primitives_split` — primitives are pulled out into <g id="primitives">,
+      while polylines stay grouped together in <g id="trace">.  Nested
+      topology breaks visually if a primitive *is* a hole inside a polyline,
+      but the cut geometry is intact and primitives become independently
+      addressable for CAM layer assignment.
+    """
+    if mode == "simplified":
+        return [("trace", [
+            " ".join(_polyline_subpath(p) for p in polys if _polyline_subpath(p))
+            for polys in grouped_polys if polys
+        ])]
+
+    if mode == "primitives":
+        trace_paths: List[str] = []
+        for polys in grouped_polys:
+            subs = []
+            for pts in polys:
+                fit = _fit_circle(pts)
+                if fit is not None and fit[3] < PRIMITIVE_FIT_TOLERANCE_MM:
+                    subs.append(_circle_subpath(fit[0], fit[1], fit[2]))
+                else:
+                    sub = _polyline_subpath(pts)
+                    if sub:
+                        subs.append(sub)
+            if subs:
+                trace_paths.append(" ".join(subs))
+        return [("trace", trace_paths)]
+
+    if mode == "primitives_split":
+        trace_paths = []
+        primitive_paths: List[str] = []
+        for polys in grouped_polys:
+            poly_subs: List[str] = []
+            for pts in polys:
+                fit = _fit_circle(pts)
+                if fit is not None and fit[3] < PRIMITIVE_FIT_TOLERANCE_MM:
+                    primitive_paths.append(
+                        _circle_subpath(fit[0], fit[1], fit[2])
+                    )
+                else:
+                    sub = _polyline_subpath(pts)
+                    if sub:
+                        poly_subs.append(sub)
+            if poly_subs:
+                trace_paths.append(" ".join(poly_subs))
+        return [("trace", trace_paths), ("primitives", primitive_paths)]
+
+    raise ValueError(f"Unknown emit mode: {mode!r}")
 
 
 # ── Full pipeline ────────────────────────────────────────────────────────────
 
-def run_pipeline(
-    image_data: bytes,
-    frame: FrameSpec,
-    *,
-    fit_primitives: bool = False,
-) -> List[str]:
+def trace_to_polylines(image_data: bytes, frame: FrameSpec) -> GroupedPolys:
+    """Run the camera→mm-polyline path.  This is the expensive part; the
+    returned structure can be fed to `emit_paths()` repeatedly in different
+    modes without re-tracing."""
     img = decode_image(image_data)
     found_ids, refined = detect_markers(img, frame)
     log.info("Detected markers: %s", sorted(found_ids))
@@ -585,8 +607,15 @@ def run_pipeline(
     warped = rectify(img, H, frame)
     binary = threshold(warped)
     binary = mask_markers(binary, frame)
-    paths_px = trace(binary)
-    paths_mm = scale_paths_to_mm(
-        paths_px, frame.height_mm, fit_primitives=fit_primitives
-    )
-    return paths_mm
+    paths_raw = trace(binary)
+
+    scale = 1.0 / (POTRACE_SUBPIXEL * PX_PER_MM)
+    grouped: GroupedPolys = []
+    for d in paths_raw:
+        polys = _potrace_path_to_polylines(
+            d, frame.height_mm, scale, BEZIER_SAMPLES_PER_CURVE
+        )
+        polys = _simplify_polylines(polys, SIMPLIFY_TOLERANCE_MM)
+        if polys:
+            grouped.append(polys)
+    return grouped
