@@ -41,6 +41,17 @@ PRETRACE_REBINARIZE_CUTOFF = 50
 # Mask a small extra margin around each marker's nominal rectangle, to absorb
 # print bleed and sub-mm homography wobble at the marker edge.
 MARKER_MASK_MARGIN_MM = 1.0
+# Bézier flattening + simplification.  Potrace's cubics are sampled into a
+# polyline at SAMPLES_PER_CURVE points per segment, then Douglas-Peucker'd at
+# SIMPLIFY_TOLERANCE_MM.  Tolerance is in mm in the final coordinate space.
+BEZIER_SAMPLES_PER_CURVE = 8
+SIMPLIFY_TOLERANCE_MM = 0.1
+# Primitive snapping (opt-in): if a simplified contour fits a circle with
+# RMS residual inside this tolerance, emit it as a true circle (two arcs) so
+# wobbly hand-drawn rounds become geometrically clean.  RMS, not max — a
+# single bad point can't veto an otherwise round contour.
+PRIMITIVE_FIT_TOLERANCE_MM = 1.5
+PRIMITIVE_FIT_MIN_POINTS = 8
 
 
 class PipelineError(Exception):
@@ -294,19 +305,20 @@ def _extract_paths(svg_text: str) -> List[str]:
     return _PATH_RE.findall(svg_text)
 
 
-# ── Stage 7: bake potrace's transform + px→mm into the path coordinates ─────
+# ── Stage 7: flatten potrace's Béziers, bake px→mm + flip, simplify ────────
 #
-# Potrace's SVG backend emits coordinates in *deci-pixels* (POTRACE_SUBPIXEL=10)
-# and wraps them in `<g transform="translate(0,H_px) scale(0.1,-0.1)">`, which
-# scales them back to pixels and flips Y.  We discard that wrapper and bake the
-# transform into the numbers themselves (per §8: "no transforms, mm in the
-# coordinates").  The combined scale that takes one potrace unit to one mm is:
+# Potrace's SVG backend emits cubic Béziers in *deci-pixels* (POTRACE_SUBPIXEL)
+# with an implicit `translate(0, H_px) scale(0.1, -0.1)` group transform.
+# Rather than re-emit Béziers in mm, we sample each cubic into a polyline
+# (BEZIER_SAMPLES_PER_CURVE points per segment), bake the transform into the
+# coordinates, then run Douglas-Peucker via shapely to drop redundant points.
 #
-#     scale = 1 / (POTRACE_SUBPIXEL * PX_PER_MM)
+# Output is M/L/Z paths only — laser/CNC tooling eats polylines just fine, and
+# the resulting `d=` is dramatically shorter than the Bézier source.
 #
-# Y handling depends on the command's mode: absolute commands (uppercase M/L/C…)
-# need `y_mm = H_mm − y·scale`; relative commands (lowercase m/l/c…) just need
-# the sign flipped, since a `translate` cancels out across a delta.
+# Topology preservation: potrace can pack multiple subpaths inside one `<path>`
+# (outer outline + holes for evenodd fill).  We keep all subpaths from one
+# input path together in one output path so the evenodd rendering still works.
 
 # Token = a single command letter OR a number (signed, optional fraction, exponent).
 _PATH_TOKEN_RE = re.compile(
@@ -314,80 +326,258 @@ _PATH_TOKEN_RE = re.compile(
     r"|(-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?)"
 )
 
-# Per-command argument layout:
-#   'x'/'y' — coordinate (scaled; Y is flipped per mode)
-#   'r'     — non-coord scalar that still scales (arc radius)
-#   'a'     — angle in degrees (untouched)
-#   'f'     — flag (untouched)
-_PATH_CMD_ARGS = {
-    "M": ("abs", ("x", "y")),  "m": ("rel", ("x", "y")),
-    "L": ("abs", ("x", "y")),  "l": ("rel", ("x", "y")),
-    "T": ("abs", ("x", "y")),  "t": ("rel", ("x", "y")),
-    "C": ("abs", ("x", "y", "x", "y", "x", "y")),
-    "c": ("rel", ("x", "y", "x", "y", "x", "y")),
-    "Q": ("abs", ("x", "y", "x", "y")),
-    "q": ("rel", ("x", "y", "x", "y")),
-    "S": ("abs", ("x", "y", "x", "y")),
-    "s": ("rel", ("x", "y", "x", "y")),
-    "H": ("abs", ("x",)),  "h": ("rel", ("x",)),
-    "V": ("abs", ("y",)),  "v": ("rel", ("y",)),
-    "A": ("abs", ("r", "r", "a", "f", "f", "x", "y")),
-    "a": ("rel", ("r", "r", "a", "f", "f", "x", "y")),
-    "Z": ("none", ()),  "z": ("none", ()),
-}
+
+def _sample_cubic(out, p0x, p0y, p1x, p1y, p2x, p2y, p3x, p3y, n, to_mm):
+    """Append n samples (t=1/n .. 1) of a cubic Bézier to `out` in mm coords."""
+    for k in range(1, n + 1):
+        t = k / n
+        u = 1.0 - t
+        bx = u*u*u*p0x + 3*u*u*t*p1x + 3*u*t*t*p2x + t*t*t*p3x
+        by = u*u*u*p0y + 3*u*u*t*p1y + 3*u*t*t*p2y + t*t*t*p3y
+        out.append(to_mm(bx, by))
 
 
-def _potrace_path_to_mm(d: str, height_mm: float, scale: float) -> str:
+def _potrace_path_to_polylines(
+    d: str,
+    height_mm: float,
+    scale: float,
+    samples_per_curve: int,
+) -> List[List[Tuple[float, float]]]:
+    """Walk potrace path data, flatten each subpath to a polyline in mm coords."""
+
+    def to_mm(px: float, py: float) -> Tuple[float, float]:
+        return (px * scale, height_mm - py * scale)
+
     tokens = list(_PATH_TOKEN_RE.finditer(d))
-    out: List[str] = []
+    polylines: List[List[Tuple[float, float]]] = []
+    current: List[Tuple[float, float]] = []
+    pen_x = 0.0  # raw potrace coords (so relative commands stay simple)
+    pen_y = 0.0
+    sub_start_x = 0.0
+    sub_start_y = 0.0
     i = 0
     cmd: str | None = None
 
+    def flush():
+        nonlocal current
+        if len(current) >= 2:
+            polylines.append(current)
+        current = []
+
+    def num() -> float:
+        nonlocal i
+        v = float(tokens[i].group(2))
+        i += 1
+        return v
+
     while i < len(tokens):
-        cmd_tok = tokens[i].group(1)
-        if cmd_tok is not None:
-            cmd = cmd_tok
-            out.append(cmd)
+        ctok = tokens[i].group(1)
+        if ctok is not None:
+            cmd = ctok
             i += 1
             if cmd in ("Z", "z"):
+                if current and current[0] != current[-1]:
+                    current.append(current[0])
+                flush()
+                pen_x, pen_y = sub_start_x, sub_start_y
                 cmd = None
             continue
 
         if cmd is None:
-            break  # stray number before any command — give up
+            i += 1
+            continue
 
-        mode, layout = _PATH_CMD_ARGS[cmd]
-        for kind in layout:
-            if i >= len(tokens) or tokens[i].group(2) is None:
-                return " ".join(out)
-            v = float(tokens[i].group(2))
-            if kind in ("x", "r"):
-                nv = v * scale
-            elif kind == "y":
-                nv = height_mm - v * scale if mode == "abs" else -v * scale
-            else:  # 'a' or 'f' — leave as-is
-                nv = v
-            out.append(f"{nv:.4f}")
+        if cmd == "M":
+            x = num(); y = num()
+            pen_x, pen_y = x, y
+            flush()
+            current = [to_mm(pen_x, pen_y)]
+            sub_start_x, sub_start_y = pen_x, pen_y
+            cmd = "L"  # implicit subsequent
+        elif cmd == "m":
+            x = num(); y = num()
+            pen_x += x; pen_y += y
+            flush()
+            current = [to_mm(pen_x, pen_y)]
+            sub_start_x, sub_start_y = pen_x, pen_y
+            cmd = "l"
+        elif cmd == "L":
+            pen_x = num(); pen_y = num()
+            current.append(to_mm(pen_x, pen_y))
+        elif cmd == "l":
+            pen_x += num(); pen_y += num()
+            current.append(to_mm(pen_x, pen_y))
+        elif cmd == "C":
+            cx1 = num(); cy1 = num()
+            cx2 = num(); cy2 = num()
+            ex = num(); ey = num()
+            _sample_cubic(current, pen_x, pen_y, cx1, cy1, cx2, cy2,
+                          ex, ey, samples_per_curve, to_mm)
+            pen_x, pen_y = ex, ey
+        elif cmd == "c":
+            cx1 = pen_x + num(); cy1 = pen_y + num()
+            cx2 = pen_x + num(); cy2 = pen_y + num()
+            ex = pen_x + num(); ey = pen_y + num()
+            _sample_cubic(current, pen_x, pen_y, cx1, cy1, cx2, cy2,
+                          ex, ey, samples_per_curve, to_mm)
+            pen_x, pen_y = ex, ey
+        else:
+            # potrace doesn't emit Q/S/A/H/V/T — skip a token defensively.
             i += 1
 
-        # SVG implicit-command rule: after the first pair of M/m, subsequent
-        # implicit pairs are treated as L/l.
-        if cmd == "M":
-            cmd = "L"
-        elif cmd == "m":
-            cmd = "l"
-
-    return " ".join(out)
+    flush()
+    return polylines
 
 
-def scale_paths_to_mm(paths: List[str], height_mm: float) -> List[str]:
+def _simplify_polylines(
+    polys: List[List[Tuple[float, float]]],
+    tolerance_mm: float,
+) -> List[List[Tuple[float, float]]]:
+    from shapely.geometry import LinearRing
+
+    out: List[List[Tuple[float, float]]] = []
+    for pts in polys:
+        if len(pts) < 4:
+            if len(pts) >= 2:
+                out.append(pts)
+            continue
+        try:
+            simp = LinearRing(pts).simplify(tolerance_mm, preserve_topology=False)
+        except (ValueError, Exception):
+            out.append(pts)
+            continue
+        if simp.is_empty:
+            continue
+        new_pts = list(simp.coords)
+        if len(new_pts) >= 4:
+            out.append(new_pts)
+    return out
+
+
+def _fit_circle(pts: List[Tuple[float, float]]):
+    """Algebraic least-squares circle fit.  Returns
+    `(cx, cy, r, rms_residual)` or None if degenerate / too few points.
+
+    Linearises the circle equation `(x-cx)² + (y-cy)² = r²` to
+    `x² + y² + u·x + v·y + w = 0` with u = -2cx, v = -2cy, w = cx²+cy²-r²,
+    then solves the resulting overdetermined linear system in (u, v, w).
+
+    The quality metric is **RMS** of the radial residuals, not max.  Hand-
+    drawn pen wobble produces a few worst-case points well outside the mean
+    distance to the fit; a max gate rejects the whole contour over those
+    handful of points, even when the shape is plainly a circle.  RMS is the
+    forgiving metric you want."""
+    if len(pts) < PRIMITIVE_FIT_MIN_POINTS:
+        return None
+    arr = np.asarray(pts, dtype=float)
+    x = arr[:, 0]
+    y = arr[:, 1]
+    A = np.column_stack([x, y, np.ones_like(x)])
+    b = -(x * x + y * y)
+    try:
+        sol, *_ = np.linalg.lstsq(A, b, rcond=None)
+    except np.linalg.LinAlgError:
+        return None
+    u, v, w = sol
+    cx = -u / 2.0
+    cy = -v / 2.0
+    r_sq = cx * cx + cy * cy - w
+    if r_sq <= 0:
+        return None
+    r = float(np.sqrt(r_sq))
+    # Sanity: the fit radius must be comparable to the contour's bounding box.
+    # A long thin contour (e.g. a printed border, a marker line) gives a tiny
+    # RMS against a *huge* phantom circle whose arc passes through the sliver.
+    # Reject if 2r is much larger than the bbox, or if the bbox is elongated.
+    bbox_w = float(x.max() - x.min())
+    bbox_h = float(y.max() - y.min())
+    if 2.0 * r > 1.5 * max(bbox_w, bbox_h):
+        return None
+    if max(bbox_w, bbox_h) > 3.0 * max(min(bbox_w, bbox_h), 1e-6):
+        return None
+    d = np.sqrt((x - cx) ** 2 + (y - cy) ** 2) - r
+    rms = float(np.sqrt(np.mean(d * d)))
+    return (float(cx), float(cy), r, rms)
+
+
+def _circle_subpath(cx: float, cy: float, r: float) -> str:
+    """Closed circle as path data using two large arcs.  Universal across
+    LightBurn, Inkscape, LaserGRBL etc."""
+    return (
+        f"M {cx - r:.3f} {cy:.3f} "
+        f"A {r:.3f} {r:.3f} 0 1 0 {cx + r:.3f} {cy:.3f} "
+        f"A {r:.3f} {r:.3f} 0 1 0 {cx - r:.3f} {cy:.3f} Z"
+    )
+
+
+def _polyline_subpath(pts: List[Tuple[float, float]]) -> str:
+    if len(pts) < 2:
+        return ""
+    x0, y0 = pts[0]
+    parts = [f"M {x0:.3f} {y0:.3f}"]
+    last_is_first = (pts[-1] == pts[0])
+    end = -1 if last_is_first else len(pts)
+    for x, y in pts[1:end]:
+        parts.append(f"L {x:.3f} {y:.3f}")
+    if last_is_first:
+        parts.append("Z")
+    return " ".join(parts)
+
+
+def _polylines_to_path_data(
+    polys: List[List[Tuple[float, float]]],
+    fit_primitives: bool,
+) -> str:
+    """Emit one path-data string holding all polylines as separate subpaths
+    (so evenodd fill keeps the outer/hole topology).  When `fit_primitives`
+    is set, each contour is first tested as a circle; on a good fit, it's
+    emitted as an arc-based subpath instead of a polyline."""
+    subpaths: List[str] = []
+    for pts in polys:
+        if fit_primitives:
+            fit = _fit_circle(pts)
+            if fit is not None and fit[3] < PRIMITIVE_FIT_TOLERANCE_MM:
+                cx, cy, r, _ = fit
+                subpaths.append(_circle_subpath(cx, cy, r))
+                continue
+        sub = _polyline_subpath(pts)
+        if sub:
+            subpaths.append(sub)
+    return " ".join(subpaths)
+
+
+def scale_paths_to_mm(
+    paths_raw: List[str],
+    height_mm: float,
+    *,
+    fit_primitives: bool = False,
+) -> List[str]:
+    """Flatten potrace's Bézier paths into simplified mm polylines.
+
+    Returns one output `d=` string per input path; subpaths inside an input
+    path stay together so outer-with-holes (evenodd) topology survives.
+    When `fit_primitives` is true, contours that fit a circle within
+    PRIMITIVE_FIT_TOLERANCE_MM are emitted as arc-based circles instead."""
     scale = 1.0 / (POTRACE_SUBPIXEL * PX_PER_MM)
-    return [_potrace_path_to_mm(d, height_mm, scale) for d in paths]
+    out: List[str] = []
+    for d in paths_raw:
+        polys = _potrace_path_to_polylines(
+            d, height_mm, scale, BEZIER_SAMPLES_PER_CURVE
+        )
+        polys = _simplify_polylines(polys, SIMPLIFY_TOLERANCE_MM)
+        if polys:
+            out.append(_polylines_to_path_data(polys, fit_primitives))
+    return out
 
 
 # ── Full pipeline ────────────────────────────────────────────────────────────
 
-def run_pipeline(image_data: bytes, frame: FrameSpec) -> List[str]:
+def run_pipeline(
+    image_data: bytes,
+    frame: FrameSpec,
+    *,
+    fit_primitives: bool = False,
+) -> List[str]:
     img = decode_image(image_data)
     found_ids, refined = detect_markers(img, frame)
     log.info("Detected markers: %s", sorted(found_ids))
@@ -396,5 +586,7 @@ def run_pipeline(image_data: bytes, frame: FrameSpec) -> List[str]:
     binary = threshold(warped)
     binary = mask_markers(binary, frame)
     paths_px = trace(binary)
-    paths_mm = scale_paths_to_mm(paths_px, frame.height_mm)
+    paths_mm = scale_paths_to_mm(
+        paths_px, frame.height_mm, fit_primitives=fit_primitives
+    )
     return paths_mm

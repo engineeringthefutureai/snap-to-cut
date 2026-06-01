@@ -32,6 +32,10 @@
     }
     button#submit-btn:hover { background: #1e8449; }
     button#submit-btn:disabled { background: #aaa; cursor: default; }
+    label.opt-row { display: flex; align-items: center; gap: .5rem;
+                    margin-top: 1rem; font-size: .9rem; color: #444;
+                    cursor: pointer; }
+    label.opt-row input { cursor: pointer; }
   </style>
 </head>
 <body>
@@ -45,6 +49,12 @@
   <input type="file" id="photo-input" accept="image/*" capture="environment">
 
   <img id="preview" alt="Selected photo preview">
+
+  <label class="opt-row">
+    <input type="checkbox" id="fit-primitives">
+    Snap to primitives (circle-like shapes become true circles)
+  </label>
+
   <button id="submit-btn">Trace →</button>
   <div id="status"></div>
 </div>
@@ -54,6 +64,7 @@
   const preview = document.getElementById('preview');
   const submitBtn = document.getElementById('submit-btn');
   const status = document.getElementById('status');
+  const fitChk = document.getElementById('fit-primitives');
 
   input.addEventListener('change', () => {
     const file = input.files[0];
@@ -75,6 +86,7 @@
 
     const form = new FormData();
     form.append('photo', file);
+    form.append('fit_primitives', fitChk.checked ? '1' : '0');
 
     try {
       const resp = await fetch('/trace', { method: 'POST', body: form });

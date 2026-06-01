@@ -98,30 +98,54 @@ def test_pbm_black_pixel():
 
 # ── scale_paths_to_mm ─────────────────────────────────────────────────────────
 #
-# Combined scale is 1/(POTRACE_SUBPIXEL × PX_PER_MM) = 1/100.  Absolute Y is
-# flipped against height_mm; relative Y is just sign-flipped.
+# Combined scale is 1/(POTRACE_SUBPIXEL × PX_PER_MM) = 1/100.  Output is a
+# polyline path with only M/L/Z commands (no Béziers), after Douglas-Peucker.
 
-def test_scale_paths_absolute_flips_y():
-    out = scale_paths_to_mm(["M 100 200 L 300 400 Z"], height_mm=120.0)
+def test_scale_paths_triangle_absolute():
+    # A triangle in raw potrace coords; expect 3 vertices in mm with Y flipped.
+    out = scale_paths_to_mm(
+        ["M 100 200 L 300 400 L 100 400 Z"], height_mm=120.0
+    )
+    assert out[0].startswith("M ") and out[0].endswith(" Z")
     nums = [float(x) for x in re.findall(r"-?\d+\.?\d*", out[0])]
-    # M abs: x=100/100=1.0, y=120-200/100=118.0
+    # M abs: (100/100, 120-200/100) = (1.0, 118.0)
     assert nums[0] == pytest.approx(1.0)
     assert nums[1] == pytest.approx(118.0)
-    # L abs: x=3.0, y=120-4.0=116.0
+    # L abs: (300/100, 120-400/100) = (3.0, 116.0)
     assert nums[2] == pytest.approx(3.0)
     assert nums[3] == pytest.approx(116.0)
+    # L abs: (100/100, 120-400/100) = (1.0, 116.0)
+    assert nums[4] == pytest.approx(1.0)
+    assert nums[5] == pytest.approx(116.0)
 
 
-def test_scale_paths_relative_sign_flips_y():
-    # potrace mostly emits relative commands; relative dy is just sign-flipped.
-    out = scale_paths_to_mm(["M 0 1200 l 100 -100 Z"], height_mm=120.0)
+def test_scale_paths_relative_lineto():
+    # potrace mostly emits relative; relative dy is sign-flipped on the way to mm.
+    out = scale_paths_to_mm(
+        ["M 0 1200 l 100 -100 l 100 100 Z"], height_mm=120.0
+    )
     nums = [float(x) for x in re.findall(r"-?\d+\.?\d*", out[0])]
     # M abs: (0, 120-12=108)
     assert nums[0] == pytest.approx(0.0)
     assert nums[1] == pytest.approx(108.0)
-    # l rel: dx=1.0, dy=-(-100)/100=1.0
+    # l rel: pen += (1.0, 1.0)  → (1.0, 109.0)
     assert nums[2] == pytest.approx(1.0)
-    assert nums[3] == pytest.approx(1.0)
+    assert nums[3] == pytest.approx(109.0)
+    # l rel: pen += (1.0, -1.0) → (2.0, 108.0)
+    assert nums[4] == pytest.approx(2.0)
+    assert nums[5] == pytest.approx(108.0)
+
+
+def test_scale_paths_simplify_drops_collinear():
+    # 5 collinear points on a triangle's edge — Douglas-Peucker should drop them.
+    # All Y values match in raw potrace, so after flip they still match.
+    out = scale_paths_to_mm(
+        ["M 0 0 L 100 0 L 200 0 L 300 0 L 300 100 L 0 100 Z"], height_mm=120.0
+    )
+    nums = [float(x) for x in re.findall(r"-?\d+\.?\d*", out[0])]
+    # Original is 6 vertices; after simplify the 3 collinear points on the top
+    # edge should collapse to 2, leaving 4 vertices.
+    assert len(nums) // 2 <= 5  # 4 unique vertices, possibly with closing repeat
 
 
 # ── API integration (no real photo) ─────────────────────────────────────────

@@ -37,6 +37,7 @@ async def healthz():
 async def trace_endpoint(
     photo: UploadFile = File(...),
     frame: str = Form("default"),
+    fit_primitives: bool = Form(False),
 ):
     try:
         frame_spec = load_frame(frame)
@@ -49,7 +50,9 @@ async def trace_endpoint(
     image_data = await photo.read()
 
     try:
-        paths_mm = run_pipeline(image_data, frame_spec)
+        paths_mm = run_pipeline(
+            image_data, frame_spec, fit_primitives=fit_primitives
+        )
     except PipelineError as exc:
         return JSONResponse(
             status_code=422,
