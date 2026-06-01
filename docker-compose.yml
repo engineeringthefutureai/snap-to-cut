@@ -1,0 +1,8 @@
+services:
+  snaptocut:
+    build: .
+    ports:
+      - "8000:8000"
+    # Mount frames/ so you can swap or override frame configs without rebuilding
+    volumes:
+      - ./frames:/app/frames:ro
