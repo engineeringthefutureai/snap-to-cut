@@ -1,4 +1,4 @@
-"""FastAPI application — routes per §12."""
+"""FastAPI application — routes per CLAUDE.md §12."""
 from __future__ import annotations
 
 import base64
@@ -10,31 +10,35 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .frame import load_frame
-from .pipeline import PipelineError, emit_paths, trace_to_polylines
+from .pipeline import PipelineError, trace_to_polylines
 from .svg import build_svg
-
-
-def _data_url(mime: str, raw: bytes) -> str:
-    return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
+from .vectorize import emit_paths
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s — %(message)s",
 )
+log = logging.getLogger(__name__)
 
 _STATIC_DIR = Path(__file__).parent.parent / "static"
+
+EMIT_MODES = ("simplified", "primitives", "primitives_split")
 
 app = FastAPI(title="Snap to Cut")
 app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
 
+def _data_url(mime: str, raw: bytes) -> str:
+    return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
+
+
 @app.get("/", response_class=HTMLResponse)
-async def index():
+async def index() -> str:
     return (_STATIC_DIR / "index.html").read_text()
 
 
 @app.get("/healthz")
-async def healthz():
+async def healthz() -> Response:
     return Response(content="ok", media_type="text/plain")
 
 
@@ -42,7 +46,7 @@ async def healthz():
 async def trace_endpoint(
     photo: UploadFile = File(...),
     frame: str = Form("default"),
-):
+) -> JSONResponse:
     try:
         frame_spec = load_frame(frame)
     except FileNotFoundError as exc:
@@ -61,23 +65,23 @@ async def trace_endpoint(
             content={"stage": exc.stage, "error": exc.message},
         )
     except Exception:
-        logging.getLogger(__name__).exception("Unexpected pipeline error")
+        log.exception("Unexpected pipeline error")
         return JSONResponse(
             status_code=500,
             content={"stage": "internal", "error": "Internal server error"},
         )
 
-    variants = {
+    svgs = {
         mode: build_svg(
             emit_paths(result.polylines, mode),
             frame_spec.width_mm,
             frame_spec.height_mm,
         )
-        for mode in ("simplified", "primitives", "primitives_split")
+        for mode in EMIT_MODES
     }
 
     return JSONResponse(content={
-        **variants,
+        **svgs,
         "debug_annotated": _data_url("image/jpeg", result.annotated_jpeg),
         "debug_binary": _data_url("image/png", result.binary_png),
     })
