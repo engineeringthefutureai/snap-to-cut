@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -16,13 +17,15 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s — %(message)s",
 )
 
+_STATIC_DIR = Path(__file__).parent.parent / "static"
+
 app = FastAPI(title="Snap to Cut")
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
 
 @app.get("/", response_class=HTMLResponse)
 async def index():
-    return (open("static/index.html").read())
+    return (_STATIC_DIR / "index.html").read_text()
 
 
 @app.get("/healthz")
