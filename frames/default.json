@@ -1,0 +1,40 @@
+{
+  "name": "default-a4",
+  "aruco_dict": "DICT_4X4_50",
+  "marker_length_mm": 30.0,
+  "surface": "paper",
+  "markers": [
+    {
+      "id": 0,
+      "corner_mm": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": 1,
+      "corner_mm": [
+        207.0,
+        0.0
+      ]
+    },
+    {
+      "id": 2,
+      "corner_mm": [
+        207.0,
+        120.0
+      ]
+    },
+    {
+      "id": 3,
+      "corner_mm": [
+        0.0,
+        120.0
+      ]
+    }
+  ],
+  "capture_area_mm": {
+    "width": 207.0,
+    "height": 120.0
+  }
+}
