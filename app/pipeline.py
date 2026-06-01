@@ -675,22 +675,43 @@ def _annotate_photo(
             (int(cx) - 18, int(cy) + 12),
             cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 3,
         )
-    # Red quad: the (0,0)→(width_mm, height_mm) working-area rectangle mapped
-    # back into image space via H⁻¹.  If H⁻¹ is singular, skip silently.
+    # Two overlays mapped back into image space via H⁻¹:
+    #   * Orange (thin): the (0,0)→(width, height) rect — where the homography
+    #     places the frame cutout edge.  Useful purely as an accuracy check.
+    #   * Red (thick): same rect inset by burn_margin_mm — the *actual*
+    #     working area where potrace will look for drawing.  When
+    #     burn_margin_mm = 0 the two coincide and we skip the orange.
     try:
         H_inv = np.linalg.inv(H)
     except np.linalg.LinAlgError:
         H_inv = None
     if H_inv is not None:
-        mm_corners = np.array([
-            [0, 0, 1],
-            [frame.width_mm, 0, 1],
-            [frame.width_mm, frame.height_mm, 1],
-            [0, frame.height_mm, 1],
+        def _project_quad(mm_quad: np.ndarray) -> np.ndarray:
+            img_h = (H_inv @ mm_quad.T).T
+            return (img_h[:, :2] / img_h[:, 2:3]).astype(np.int32).reshape(-1, 1, 2)
+
+        w, h = frame.width_mm, frame.height_mm
+        burn = frame.burn_margin_mm
+
+        if burn > 0:
+            outer = np.array([
+                [0, 0, 1], [w, 0, 1], [w, h, 1], [0, h, 1],
+            ], dtype=np.float64)
+            cv2.polylines(
+                bgr, [_project_quad(outer)],
+                isClosed=True, color=(0, 165, 255), thickness=2,
+            )
+
+        inner = np.array([
+            [burn, burn, 1],
+            [w - burn, burn, 1],
+            [w - burn, h - burn, 1],
+            [burn, h - burn, 1],
         ], dtype=np.float64)
-        img_h = (H_inv @ mm_corners.T).T
-        img_pts = (img_h[:, :2] / img_h[:, 2:3]).astype(np.int32).reshape(-1, 1, 2)
-        cv2.polylines(bgr, [img_pts], isClosed=True, color=(0, 0, 255), thickness=4)
+        cv2.polylines(
+            bgr, [_project_quad(inner)],
+            isClosed=True, color=(0, 0, 255), thickness=4,
+        )
 
     bgr = _resize_keep_aspect(bgr, DEBUG_IMAGE_MAX_WIDTH)
     ok, jpeg = cv2.imencode(
