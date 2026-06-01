@@ -228,8 +228,8 @@ def test_100mm_line_accuracy():
 
     frame = load_frame("default")
     data = (FIXTURES / "frame_with_100mm_line.jpg").read_bytes()
-    grouped = trace_to_polylines(data, frame)
-    groups = emit_paths(grouped, "simplified")
+    result = trace_to_polylines(data, frame)
+    groups = emit_paths(result.polylines, "simplified")
     svg = build_svg(groups, frame.width_mm, frame.height_mm)
 
     # Pull all X coordinates out of every emitted path, find the longest span.

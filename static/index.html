@@ -54,6 +54,8 @@
       display: flex; flex-direction: column;
     }
     .variant h3 { font-size: .95rem; margin-bottom: .5rem; color: #333; }
+    .variant.debug { background: #fff8e1; border-color: #f0e2a0; }
+    .variant.debug h3 { color: #7a6300; }
     .variant .hint { font-size: .75rem; color: #888; margin-top: .25rem; min-height: 1em; }
     .svg-wrap, .img-wrap {
       background: #fff; border-radius: 6px; padding: .5rem;
@@ -93,6 +95,16 @@
         <h3>Original photo</h3>
         <div class="img-wrap"><img id="r-original" alt=""></div>
         <p class="hint">&nbsp;</p>
+      </article>
+      <article class="variant debug">
+        <h3>Markers detected (debug)</h3>
+        <div class="img-wrap"><img id="r-annotated" alt=""></div>
+        <p class="hint">Green = detected markers, red = working area.</p>
+      </article>
+      <article class="variant debug">
+        <h3>Binary (debug)</h3>
+        <div class="img-wrap"><img id="r-binary" alt=""></div>
+        <p class="hint">What potrace sees after threshold + marker mask.</p>
       </article>
       <article class="variant">
         <h3>Simplified (polylines)</h3>
@@ -179,6 +191,8 @@
     document.getElementById('r-simplified').innerHTML = variants.simplified;
     document.getElementById('r-primitives').innerHTML = variants.primitives;
     document.getElementById('r-primitives_split').innerHTML = variants.primitives_split;
+    document.getElementById('r-annotated').src = variants.debug_annotated;
+    document.getElementById('r-binary').src = variants.debug_binary;
 
     // In the split-paths preview only, color the #primitives group red so
     // the user can see at a glance which contours got snapped.  The download

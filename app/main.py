@@ -1,6 +1,7 @@
 """FastAPI application — routes per §12."""
 from __future__ import annotations
 
+import base64
 import logging
 from pathlib import Path
 
@@ -11,6 +12,10 @@ from fastapi.staticfiles import StaticFiles
 from .frame import load_frame
 from .pipeline import PipelineError, emit_paths, trace_to_polylines
 from .svg import build_svg
+
+
+def _data_url(mime: str, raw: bytes) -> str:
+    return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
 
 logging.basicConfig(
     level=logging.INFO,
@@ -49,7 +54,7 @@ async def trace_endpoint(
     image_data = await photo.read()
 
     try:
-        grouped_polys = trace_to_polylines(image_data, frame_spec)
+        result = trace_to_polylines(image_data, frame_spec)
     except PipelineError as exc:
         return JSONResponse(
             status_code=422,
@@ -64,11 +69,15 @@ async def trace_endpoint(
 
     variants = {
         mode: build_svg(
-            emit_paths(grouped_polys, mode),
+            emit_paths(result.polylines, mode),
             frame_spec.width_mm,
             frame_spec.height_mm,
         )
         for mode in ("simplified", "primitives", "primitives_split")
     }
 
-    return JSONResponse(content=variants)
+    return JSONResponse(content={
+        **variants,
+        "debug_annotated": _data_url("image/jpeg", result.annotated_jpeg),
+        "debug_binary": _data_url("image/png", result.binary_png),
+    })

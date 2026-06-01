@@ -6,6 +6,7 @@ import logging
 import re
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from typing import List, Tuple
 
 import cv2
@@ -594,12 +595,94 @@ def emit_paths(grouped_polys: GroupedPolys, mode: EmitMode) -> List[SvgPathGroup
     raise ValueError(f"Unknown emit mode: {mode!r}")
 
 
+# ── Debug image overlays ────────────────────────────────────────────────────
+#
+# Two diagnostic artifacts ride along with the pipeline output so the user
+# can sanity-check frame detection in the browser:
+#   - annotated_jpeg: the input photo with detected marker corners (green)
+#     and the mm working-area quad mapped back into image space (red).
+#   - binary_png:    the post-threshold, post-marker-mask binary, inverted
+#     for display (drawing in black on a white background) — exactly what
+#     potrace sees.
+
+DEBUG_IMAGE_MAX_WIDTH = 1200
+DEBUG_JPEG_QUALITY = 75
+
+
+def _resize_keep_aspect(img: np.ndarray, max_width: int) -> np.ndarray:
+    h, w = img.shape[:2]
+    if w <= max_width:
+        return img
+    scale = max_width / w
+    return cv2.resize(
+        img, (max_width, int(h * scale)), interpolation=cv2.INTER_AREA
+    )
+
+
+def _annotate_photo(
+    img_rgb: np.ndarray,
+    found_ids: List[int],
+    refined: List[np.ndarray],
+    H: np.ndarray,
+    frame: FrameSpec,
+) -> bytes:
+    bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
+    # Green outlines + IDs on each detected marker.
+    for mid, corners in zip(found_ids, refined):
+        pts = corners.astype(np.int32).reshape(-1, 1, 2)
+        cv2.polylines(bgr, [pts], isClosed=True, color=(0, 255, 0), thickness=6)
+        cx, cy = corners.mean(axis=0)
+        cv2.putText(
+            bgr, f"#{int(mid)}",
+            (int(cx) - 18, int(cy) + 12),
+            cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 3,
+        )
+    # Red quad: the (0,0)→(width_mm, height_mm) working-area rectangle mapped
+    # back into image space via H⁻¹.  If H⁻¹ is singular, skip silently.
+    try:
+        H_inv = np.linalg.inv(H)
+    except np.linalg.LinAlgError:
+        H_inv = None
+    if H_inv is not None:
+        mm_corners = np.array([
+            [0, 0, 1],
+            [frame.width_mm, 0, 1],
+            [frame.width_mm, frame.height_mm, 1],
+            [0, frame.height_mm, 1],
+        ], dtype=np.float64)
+        img_h = (H_inv @ mm_corners.T).T
+        img_pts = (img_h[:, :2] / img_h[:, 2:3]).astype(np.int32).reshape(-1, 1, 2)
+        cv2.polylines(bgr, [img_pts], isClosed=True, color=(0, 0, 255), thickness=4)
+
+    bgr = _resize_keep_aspect(bgr, DEBUG_IMAGE_MAX_WIDTH)
+    ok, jpeg = cv2.imencode(
+        ".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), DEBUG_JPEG_QUALITY]
+    )
+    return jpeg.tobytes() if ok else b""
+
+
+def _binary_to_png(binary: np.ndarray) -> bytes:
+    # Invert so drawing shows as black on white (matches the source photo's look).
+    display = 255 - binary
+    ok, png = cv2.imencode(".png", display)
+    return png.tobytes() if ok else b""
+
+
 # ── Full pipeline ────────────────────────────────────────────────────────────
 
-def trace_to_polylines(image_data: bytes, frame: FrameSpec) -> GroupedPolys:
+@dataclass
+class TraceResult:
+    polylines: GroupedPolys
+    annotated_jpeg: bytes
+    binary_png: bytes
+
+
+def trace_to_polylines(image_data: bytes, frame: FrameSpec) -> TraceResult:
     """Run the camera→mm-polyline path.  This is the expensive part; the
-    returned structure can be fed to `emit_paths()` repeatedly in different
-    modes without re-tracing."""
+    `polylines` field of the returned result can be fed to `emit_paths()`
+    repeatedly in different modes without re-tracing.  The `annotated_jpeg`
+    and `binary_png` fields are diagnostic — useful for verifying that the
+    frame markers and homography landed where the user expects."""
     img = decode_image(image_data)
     found_ids, refined = detect_markers(img, frame)
     log.info("Detected markers: %s", sorted(found_ids))
@@ -618,4 +701,9 @@ def trace_to_polylines(image_data: bytes, frame: FrameSpec) -> GroupedPolys:
         polys = _simplify_polylines(polys, SIMPLIFY_TOLERANCE_MM)
         if polys:
             grouped.append(polys)
-    return grouped
+
+    return TraceResult(
+        polylines=grouped,
+        annotated_jpeg=_annotate_photo(img, found_ids, refined, H, frame),
+        binary_png=_binary_to_png(binary),
+    )
