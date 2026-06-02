@@ -28,7 +28,7 @@ ContourGroup = List[Polyline]              # subpaths from one potrace path
 GroupedPolys = List[ContourGroup]          # all input paths
 SvgPathGroup = Tuple[str, List[str]]       # (group_id, [path_data, ...])
 
-EmitMode = Literal["simplified", "primitives", "primitives_split"]
+EmitMode = Literal["simplified", "primitives", "primitives_split", "outline_split"]
 
 
 class CircleFit(NamedTuple):
@@ -407,10 +407,42 @@ def _emit_primitives_split(grouped: GroupedPolys) -> List[SvgPathGroup]:
     return [("trace", trace_paths), ("primitives", all_primitives)]
 
 
+MAX_OUTLINE_SPLIT_SHAPES = 10
+
+
+def _emit_outline_split(grouped: GroupedPolys) -> List[SvgPathGroup]:
+    """Each disconnected shape as its own group, sorted by bounding-box area.
+
+    The N largest shapes get ``<g id="shape-1">`` … ``<g id="shape-N">``;
+    everything smaller is packed into ``<g id="shape-rest">``.
+    """
+    all_polys = [poly for group in grouped for poly in group]
+
+    def _bbox_area(poly: Polyline) -> float:
+        if len(poly) < 2:
+            return 0.0
+        xs = [p[0] for p in poly]
+        ys = [p[1] for p in poly]
+        return (max(xs) - min(xs)) * (max(ys) - min(ys))
+
+    all_polys.sort(key=_bbox_area, reverse=True)
+
+    result: List[SvgPathGroup] = []
+    for i, poly in enumerate(all_polys[:MAX_OUTLINE_SPLIT_SHAPES], start=1):
+        sub = _polyline_subpath(poly)
+        if sub:
+            result.append((f"shape-{i}", [sub]))
+    tail = [s for p in all_polys[MAX_OUTLINE_SPLIT_SHAPES:] if (s := _polyline_subpath(p))]
+    if tail:
+        result.append(("shape-rest", tail))
+    return result
+
+
 _EMITTERS: Dict[EmitMode, _Emitter] = {
     "simplified": _emit_simplified,
     "primitives": _emit_primitives,
     "primitives_split": _emit_primitives_split,
+    "outline_split": _emit_outline_split,
 }
 
 

@@ -85,6 +85,12 @@ async def trace_endpoint(
         frame_spec.height_mm,
         stroke=True,
     )
+    svgs["outline_split"] = build_svg(
+        emit_paths(result.outline_polylines, "outline_split"),
+        frame_spec.width_mm,
+        frame_spec.height_mm,
+        stroke=True,
+    )
 
     return JSONResponse(content={
         **svgs,

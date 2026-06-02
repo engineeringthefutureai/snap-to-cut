@@ -119,6 +119,12 @@
         <p class="hint">Outer silhouette of each disconnected region — holes and interior detail removed.</p>
       </article>
       <article class="variant">
+        <h3>Outline, split shapes</h3>
+        <div class="svg-wrap" id="r-outline_split"></div>
+        <button class="dl-btn" data-mode="outline_split">Download SVG</button>
+        <p class="hint">Each shape in its own group (<code>#shape-1</code> … largest first, <code>#shape-rest</code> for the tail).</p>
+      </article>
+      <article class="variant">
         <h3>Primitives, single path</h3>
         <div class="svg-wrap" id="r-primitives"></div>
         <button class="dl-btn" data-mode="primitives">Download SVG</button>
@@ -196,6 +202,7 @@
 
     document.getElementById('r-simplified').innerHTML = variants.simplified;
     document.getElementById('r-outline').innerHTML = variants.outline;
+    document.getElementById('r-outline_split').innerHTML = variants.outline_split;
     document.getElementById('r-primitives').innerHTML = variants.primitives;
     document.getElementById('r-primitives_split').innerHTML = variants.primitives_split;
     document.getElementById('r-annotated').src = variants.debug_annotated;
