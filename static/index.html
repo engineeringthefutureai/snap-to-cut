@@ -113,6 +113,12 @@
         <p class="hint">Faithful M/L path of the traced outline.</p>
       </article>
       <article class="variant">
+        <h3>Outline only</h3>
+        <div class="svg-wrap" id="r-outline"></div>
+        <button class="dl-btn" data-mode="outline">Download SVG</button>
+        <p class="hint">Outer silhouette of each disconnected region — holes and interior detail removed.</p>
+      </article>
+      <article class="variant">
         <h3>Primitives, single path</h3>
         <div class="svg-wrap" id="r-primitives"></div>
         <button class="dl-btn" data-mode="primitives">Download SVG</button>
@@ -189,6 +195,7 @@
     originalImg.src = URL.createObjectURL(originalFile);
 
     document.getElementById('r-simplified').innerHTML = variants.simplified;
+    document.getElementById('r-outline').innerHTML = variants.outline;
     document.getElementById('r-primitives').innerHTML = variants.primitives;
     document.getElementById('r-primitives_split').innerHTML = variants.primitives_split;
     document.getElementById('r-annotated').src = variants.debug_annotated;

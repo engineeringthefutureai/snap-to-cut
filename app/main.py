@@ -79,6 +79,12 @@ async def trace_endpoint(
         )
         for mode in EMIT_MODES
     }
+    svgs["outline"] = build_svg(
+        emit_paths(result.outline_polylines, "simplified"),
+        frame_spec.width_mm,
+        frame_spec.height_mm,
+        stroke=True,
+    )
 
     return JSONResponse(content={
         **svgs,

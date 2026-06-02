@@ -86,6 +86,11 @@ PRETRACE_REBINARIZE_CUTOFF = 50
 # Safety margin around each marker rectangle when masking.
 MARKER_MASK_MARGIN_MM = 1.0
 
+# Minimum contour area (canvas px²) kept when building the outline-only
+# binary.  500 px² = 5 mm² at PX_PER_MM=10, matching POTRACE_TURDSIZE so
+# the two stages suppress the same size of speckle.
+OUTLINE_MIN_AREA_PX2 = 500
+
 # potrace's `-u` (subpixel multiplier); we bake this into the px→mm scale
 # we hand to the vectorizer.
 POTRACE_SUBPIXEL = 10
@@ -359,6 +364,23 @@ def mask_burn_perimeter(binary: np.ndarray, frame: FrameSpec) -> None:
     binary[:, w - margin_px:] = 0
 
 
+def filled_contours_binary(binary: np.ndarray) -> np.ndarray:
+    """Return a new binary where each disconnected foreground region is filled solid.
+
+    Uses ``RETR_EXTERNAL`` so only the outermost boundary of each blob is kept —
+    holes and interior detail disappear.  Regions smaller than
+    ``OUTLINE_MIN_AREA_PX2`` are dropped (same floor as POTRACE_TURDSIZE).
+    """
+    contours, _ = cv2.findContours(
+        binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+    )
+    result = np.zeros_like(binary)
+    for cnt in contours:
+        if cv2.contourArea(cnt) >= OUTLINE_MIN_AREA_PX2:
+            cv2.drawContours(result, [cnt], -1, 255, cv2.FILLED)
+    return result
+
+
 # ── Stage 6: trace with potrace ─────────────────────────────────────────────
 
 def trace(binary: np.ndarray) -> List[str]:
@@ -522,6 +544,7 @@ def _binary_to_png(binary: np.ndarray) -> bytes:
 @dataclass
 class TraceResult:
     polylines: GroupedPolys
+    outline_polylines: GroupedPolys  # outer silhouette only, holes removed
     annotated_jpeg: bytes
     binary_png: bytes
 
@@ -543,23 +566,35 @@ def trace_to_polylines(image_data: bytes, frame: FrameSpec) -> TraceResult:
     binary = threshold(warped)
     mask_markers(binary, frame)
     mask_burn_perimeter(binary, frame)
-    paths_raw = trace(binary)
 
     scale = 1.0 / (POTRACE_SUBPIXEL * PX_PER_MM)
+
+    grouped = _trace_and_group(trace(binary), scale, frame.height_mm)
+
+    outline_bin = filled_contours_binary(binary)
+    try:
+        outline_grouped = _trace_and_group(trace(outline_bin), scale, frame.height_mm)
+    except PipelineError:
+        outline_grouped = []
+
+    return TraceResult(
+        polylines=grouped,
+        outline_polylines=outline_grouped,
+        annotated_jpeg=_annotate_photo(img, found_ids, refined, H, frame),
+        binary_png=_binary_to_png(binary),
+    )
+
+
+def _trace_and_group(paths_raw: List[str], scale: float, height_mm: float) -> GroupedPolys:
     grouped: GroupedPolys = []
     for d in paths_raw:
         polys = bezier_path_to_polylines(
             d,
             scale=scale,
-            height_mm=frame.height_mm,
+            height_mm=height_mm,
             samples_per_curve=BEZIER_SAMPLES_PER_CURVE,
         )
         polys = simplify_polylines(polys, SIMPLIFY_TOLERANCE_MM)
         if polys:
             grouped.append(polys)
-
-    return TraceResult(
-        polylines=grouped,
-        annotated_jpeg=_annotate_photo(img, found_ids, refined, H, frame),
-        binary_png=_binary_to_png(binary),
-    )
+    return grouped
