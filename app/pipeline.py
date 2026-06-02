@@ -76,7 +76,7 @@ FOREGROUND_MIN_RATIO = 0.001
 # Adaptive threshold tunables.  Block size ≈ 5 mm; C is subtracted from the
 # local mean so higher = stricter foreground.
 ADAPTIVE_BLOCK_SIZE_PX = 51
-ADAPTIVE_C = 10
+ADAPTIVE_C = 15
 
 # Post-binarisation smoothing: Gaussian on the binary, then re-threshold at a
 # low cutoff so thin strokes survive the round-trip.
@@ -93,7 +93,7 @@ POTRACE_SUBPIXEL = 10
 # Smoothness controls for potrace (see `man potrace`).
 POTRACE_ALPHAMAX = 1.334      # corner threshold, max 1.334
 POTRACE_OPTTOLERANCE = 5.0    # Bézier-fit tolerance; higher = smoother
-POTRACE_TURDSIZE = 100        # speckle suppression in input-pixels²
+POTRACE_TURDSIZE = 500        # speckle suppression in input-pixels² (= 5 mm² at PX_PER_MM=10)
 
 # Debug-image rendering.
 DEBUG_IMAGE_MAX_WIDTH_PX = 1200
@@ -285,7 +285,7 @@ def rectify(
 # ── Stage 5: threshold ──────────────────────────────────────────────────────
 
 def threshold(warped: np.ndarray) -> np.ndarray:
-    """Adaptive threshold + edge smoothing.  Returns a 0/255 uint8 binary."""
+    """Adaptive Gaussian threshold + edge smoothing.  Returns a 0/255 uint8 binary."""
     gray = cv2.cvtColor(warped, cv2.COLOR_RGB2GRAY)
     binary = cv2.adaptiveThreshold(
         gray, 255,
