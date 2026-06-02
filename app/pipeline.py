@@ -24,7 +24,7 @@ import logging
 import subprocess
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from typing import List, Tuple
+from typing import Callable, List, Tuple
 
 import cv2
 import numpy as np
@@ -125,39 +125,67 @@ def decode_image(data: bytes) -> np.ndarray:
 
 # ── Stage 2: detect markers ─────────────────────────────────────────────────
 
+# Type alias for a grayscale-to-grayscale image preprocessor.
+Preprocessor = Callable[[np.ndarray], np.ndarray]
+
+# Tried in order; detect_markers stops at the first that finds all markers.
+# Ordered least-invasive → most-invasive so the cleanest result wins.
+_DETECTION_PREPROCESSORS: List[Tuple[str, Preprocessor]] = [
+    ("raw",          lambda g: g),
+    ("CLAHE",        lambda g: cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(g)),
+    ("equalizeHist", cv2.equalizeHist),
+    ("gamma 0.5",    lambda g: np.uint8(np.clip(
+                         np.power(g.astype(np.float32) / 255.0, 0.5) * 255, 0, 255))),
+]
+
+
 def detect_markers(
     img_rgb: np.ndarray, frame: FrameSpec
 ) -> Tuple[List[int], List[np.ndarray]]:
-    """Detect every required ArUco marker and refine corners to sub-pixel.
+    """Detect every required ArUco marker with a preprocessing waterfall.
 
-    Raises ``PipelineError("markers")`` when fewer than all expected IDs
-    are found — the most common real failure mode (glare, crop, blur).
+    Tries each entry in ``_DETECTION_PREPROCESSORS`` in order and stops at
+    the first that finds all required IDs.  Tracks the best partial result
+    (most IDs found) to use in the error message if every step fails.
+    Sub-pixel refinement runs on the same preprocessed image that produced
+    the successful detection so the gradient is consistent.
     """
-    gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY)
-    if frame.surface == "wood":
-        gray = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray)
+    gray_base = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY)
+    params = _detector_params(frame.surface)
+    detector = cv2.aruco.ArucoDetector(frame.aruco_dict, params)
 
-    detector = cv2.aruco.ArucoDetector(
-        frame.aruco_dict, _detector_params(frame.surface)
-    )
-    corners, ids, _ = detector.detectMarkers(gray)
-    found_ids: List[int] = ids.flatten().tolist() if ids is not None else []
+    best_ids: List[int] = []
+    best_corners: List[np.ndarray] = []
+    best_gray = gray_base
 
-    missing = [mid for mid in frame.marker_ids if mid not in found_ids]
-    if missing:
+    for label, preprocess in _DETECTION_PREPROCESSORS:
+        gray = preprocess(gray_base)
+        raw_corners, ids, _ = detector.detectMarkers(gray)
+        found_ids: List[int] = ids.flatten().tolist() if ids is not None else []
+
+        if len(found_ids) > len(best_ids):
+            best_ids = found_ids
+            best_corners = list(raw_corners) if raw_corners is not None else []
+            best_gray = gray
+
+        if all(mid in found_ids for mid in frame.marker_ids):
+            log.info("Markers detected using preprocessor: %s", label)
+            break
+    else:
+        missing = sorted(mid for mid in frame.marker_ids if mid not in best_ids)
         raise PipelineError(
             "markers",
-            f"Found IDs {sorted(found_ids)}, need {sorted(frame.marker_ids)} — "
-            f"missing {sorted(missing)}. Check lighting/framing/focus.",
+            f"Found IDs {sorted(best_ids)}, need {sorted(frame.marker_ids)} — "
+            f"missing {missing}. Check lighting/framing/focus.",
         )
 
     criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
     refined: List[np.ndarray] = []
-    for c in corners:
+    for c in best_corners:
         pts = c.reshape(-1, 1, 2).astype(np.float32)
-        cv2.cornerSubPix(gray, pts, (5, 5), (-1, -1), criteria)
+        cv2.cornerSubPix(best_gray, pts, (5, 5), (-1, -1), criteria)
         refined.append(pts.reshape(-1, 2))
-    return found_ids, refined
+    return best_ids, refined
 
 
 def _detector_params(surface: str) -> cv2.aruco.DetectorParameters:
