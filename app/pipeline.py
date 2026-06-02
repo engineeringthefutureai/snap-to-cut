@@ -64,9 +64,10 @@ log = logging.getLogger(__name__)
 # 2500×2000 px, comfortable for the Pi.
 PX_PER_MM = 10.0
 
-# Homography reprojection-error gate.  Above this the input is non-planar
-# or the lens distortion dominates.
-REPROJ_ERR_THRESHOLD_PX = 2.0
+# Homography reprojection-error gate in mm (H maps pixels→mm, so residuals
+# are in mm).  Phone lens distortion typically yields <1 mm; above ~5 mm the
+# output accuracy is compromised.
+REPROJ_ERR_THRESHOLD_MM = 2.0
 
 # Foreground-ratio sanity bounds after thresholding.
 FOREGROUND_MAX_RATIO = 0.60
@@ -186,11 +187,11 @@ def compute_homography(
         raise PipelineError("homography", "Could not compute homography")
 
     rms = _reprojection_error(H, src, dst)
-    log.info("Homography RMS reprojection error: %.3f px", rms)
-    if rms > REPROJ_ERR_THRESHOLD_PX:
+    log.info("Homography RMS reprojection error: %.3f mm", rms)
+    if rms > REPROJ_ERR_THRESHOLD_MM:
         raise PipelineError(
             "homography",
-            f"Reprojection error {rms:.2f} px exceeds {REPROJ_ERR_THRESHOLD_PX} px — "
+            f"Reprojection error {rms:.2f} mm exceeds {REPROJ_ERR_THRESHOLD_MM} mm — "
             "frame may not be flat or lens distortion is too high.",
         )
     return H
