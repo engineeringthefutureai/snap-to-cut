@@ -118,6 +118,19 @@ def test_healthz(client):
     assert resp.text == "ok"
 
 
+def test_frame_svg_download(client):
+    resp = client.get("/frame.svg")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("image/svg+xml")
+    assert "snap-to-cut-frame-default.svg" in resp.headers["content-disposition"]
+    assert "<svg" in resp.text
+
+
+def test_frame_svg_rejects_missing_and_traversal(client):
+    assert client.get("/frame.svg?frame=nonexistent").status_code == 404
+    assert client.get("/frame.svg?frame=../etc/passwd").status_code == 400
+
+
 # ── fixture-based accuracy (CLAUDE.md §14 item 1) ──────────────────────────
 
 @pytest.mark.skipif(

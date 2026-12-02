@@ -9,7 +9,7 @@ from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .frame import load_frame
+from .frame import FRAMES_DIR, load_frame
 from .pipeline import PipelineError, trace_to_polylines
 from .svg import build_svg
 from .vectorize import emit_paths
@@ -40,6 +40,22 @@ async def index() -> str:
 @app.get("/healthz")
 async def healthz() -> Response:
     return Response(content="ok", media_type="text/plain")
+
+
+@app.get("/frame.svg")
+async def frame_svg(frame: str = "default") -> Response:
+    if not frame.replace("-", "").replace("_", "").isalnum():
+        return JSONResponse(status_code=400, content={"error": "Invalid frame name"})
+    svg_path = FRAMES_DIR / f"{frame}.svg"
+    if not svg_path.exists():
+        return JSONResponse(status_code=404, content={"error": f"Frame SVG not found: {frame}"})
+    return Response(
+        content=svg_path.read_text(),
+        media_type="image/svg+xml",
+        headers={
+            "Content-Disposition": f'attachment; filename="snap-to-cut-frame-{frame}.svg"',
+        },
+    )
 
 
 @app.post("/trace")
