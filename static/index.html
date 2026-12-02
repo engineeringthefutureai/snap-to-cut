@@ -949,7 +949,7 @@
         </div>
         <div>
           <span class="brand-title">Snap to Cut</span>
-          <span class="brand-sub mono" id="header-dims">Bed 228.6 × 165.1 mm</span>
+          <span class="brand-sub mono" id="header-dims">Frame 228.6 × 165.1 mm</span>
         </div>
       </div>
 
@@ -969,7 +969,7 @@
 
       <div class="topbar-right">
         <!-- Shown on Capture step -->
-        <span id="capture-badge-desktop" class="badge badge-status mono desktop-only" role="status">Potrace + ArUco</span>
+        <span id="capture-badge-desktop" class="badge badge-status mono desktop-only" role="status">1:1 mm scale</span>
         <span id="capture-badge-mobile" class="badge badge-status mono mobile-only" role="status">Step 1/2</span>
 
         <!-- Shown on Results step -->
@@ -991,7 +991,7 @@
       <div class="hero">
         <h1 class="hero-title">Turn a marker-framed sketch into cut-ready SVGs</h1>
         <p class="hero-sub">
-          Upload or snap a photo of your drawing inside the 4-corner fiducial frame. We rectify perspective, mask markers, and trace five vector variants.
+          Take or upload a photo of your drawing inside the 4-corner marker frame. We correct the angle to 1:1 mm scale and trace five cut-ready SVG options.
         </p>
       </div>
 
@@ -1001,9 +1001,9 @@
           <div class="card-header">
             <div class="card-header-left">
               <h2 class="section-title">Photo input</h2>
-              <span id="frame-status-badge" class="badge badge-neutral" role="status">No Photo</span>
+              <span id="frame-status-badge" class="badge badge-neutral" role="status">No photo</span>
             </div>
-            <span id="photo-dims" class="mono text-muted">228.6 × 165.1 mm</span>
+            <span id="photo-dims" class="mono text-muted" hidden></span>
           </div>
 
           <div id="preview-stage" class="preview-stage is-empty">
@@ -1019,7 +1019,7 @@
                 </svg>
               </div>
               <p class="empty-title">Choose a photo or drop it here</p>
-              <p class="empty-hint">Keep all 4 corner ArUco markers inside the frame</p>
+              <p class="empty-hint">Make sure all 4 corner markers are visible in the photo</p>
             </div>
             <img id="preview" alt="Selected photo preview" hidden>
           </div>
@@ -1052,7 +1052,7 @@
           </div>
 
           <p id="status" class="status-text" role="status" aria-live="polite">
-            Select a photo to begin. Output generates 5 SVG cut modes plus marker and binary debug layers.
+            Choose a photo to begin. Tracing generates 5 SVG options plus marker and threshold previews.
           </p>
         </section>
 
@@ -1060,8 +1060,8 @@
         <aside class="sidebar">
           <article class="card">
             <header class="card-header">
-              <h2 class="section-title">Marker frame checklist</h2>
-              <span class="mono text-muted">3 checks</span>
+              <h2 class="section-title">Photo checklist</h2>
+              <span class="mono text-muted">Before you shoot</span>
             </header>
 
             <ol class="checklist">
@@ -1070,7 +1070,7 @@
                 <div>
                   <h3 class="checklist-title">Keep all 4 corner markers visible</h3>
                   <p class="checklist-desc">
-                    Do not crop or cover the black square fiducials. They define the 228.6 × 165.1 mm scale.
+                    Do not crop or cover the black corner markers. They calibrate the 228.6 × 165.1 mm scale.
                   </p>
                 </div>
               </li>
@@ -1080,7 +1080,7 @@
                 <div>
                   <h3 class="checklist-title">Draw with crisp dark ink</h3>
                   <p class="checklist-desc">
-                    Felt-tip or black marker lines threshold cleanly without broken contours.
+                    Dark pen or marker on light paper traces cleanly without gaps.
                   </p>
                 </div>
               </li>
@@ -1090,7 +1090,7 @@
                 <div>
                   <h3 class="checklist-title">Avoid harsh shadows across paper</h3>
                   <p class="checklist-desc">
-                    Even overhead lighting prevents false speckles in the binary trace mask.
+                    Even lighting prevents shadows from showing up as stray shapes.
                   </p>
                 </div>
               </li>
@@ -1099,17 +1099,17 @@
 
           <article class="card card-compact">
             <header class="card-header">
-              <h3 class="checklist-title">Output calibration</h3>
-              <span class="mono text-secondary">SVG 1.1</span>
+              <h3 class="checklist-title">Output specs</h3>
+              <span class="mono text-secondary">1:1 mm SVG</span>
             </header>
             <div class="specs-grid">
               <div class="spec-box">
-                <span class="spec-label">Working area</span>
+                <span class="spec-label">Capture area</span>
                 <span class="spec-val mono">228.6 × 165.1 mm</span>
               </div>
               <div class="spec-box">
-                <span class="spec-label">SVG variants</span>
-                <span class="spec-val mono">5 cut modes</span>
+                <span class="spec-label">SVG outputs</span>
+                <span class="spec-val mono">5 variants</span>
               </div>
             </div>
           </article>
@@ -1121,10 +1121,10 @@
     <section id="results-page" class="results-stack" hidden>
       <!-- Split Preview Workbench -->
       <section class="workbench-split">
-        <!-- Left (Desktop): Source & Calibration Inspector -->
+        <!-- Left (Desktop): Photo & Debug Inspector -->
         <div class="card card-compact inspector-pane">
           <div class="card-header">
-            <h1 class="section-title">Source &amp; Calibration</h1>
+            <h1 class="section-title">Photo &amp; Debug</h1>
             <span class="badge badge-success" role="status">4/4 Markers</span>
           </div>
 
@@ -1133,10 +1133,10 @@
               Original
             </button>
             <button role="tab" type="button" id="tab-markers" aria-selected="false" aria-controls="panel-markers" tabindex="-1" class="tab-btn">
-              Markers Debug
+              Markers
             </button>
             <button role="tab" type="button" id="tab-binary" aria-selected="false" aria-controls="panel-binary" tabindex="-1" class="tab-btn">
-              Binary
+              Threshold
             </button>
           </div>
 
@@ -1145,16 +1145,16 @@
           </div>
 
           <div role="tabpanel" id="panel-markers" aria-labelledby="tab-markers" class="tab-panel" hidden>
-            <img id="r-annotated" alt="Detected ArUco markers and frame boundary overlay">
+            <img id="r-annotated" alt="Detected corner markers and frame boundary overlay">
             <p class="panel-caption">
-              Green = markers, orange = frame edge, red = working area after burn inset.
+              Green = markers, orange = frame edge, red = usable area (after burn margin).
             </p>
           </div>
 
           <div role="tabpanel" id="panel-binary" aria-labelledby="tab-binary" class="tab-panel" hidden>
-            <img id="r-binary" alt="Binary thresholded image fed to Potrace">
+            <img id="r-binary" alt="Black-and-white threshold mask sent to the tracer">
             <p class="panel-caption">
-              What Potrace sees after adaptive threshold + marker mask.
+              Black-and-white mask sent to the tracer after hiding the frame border.
             </p>
           </div>
         </div>
@@ -1163,8 +1163,8 @@
         <div class="card card-compact stage-pane">
           <div class="stage-header">
             <div class="stage-header-meta">
-              <h2 id="stage-title" class="stage-title">Simplified (polylines)</h2>
-              <p id="stage-desc" class="checklist-desc">Faithful M/L path of the traced outline.</p>
+              <h2 id="stage-title" class="stage-title">Full trace (polylines)</h2>
+              <p id="stage-desc" class="checklist-desc">Filled trace of the drawing, including any interior holes.</p>
             </div>
             <div class="stage-actions">
               <span id="stage-dims" class="badge badge-status mono" role="status">228.6 × 165.1 mm</span>
@@ -1194,11 +1194,11 @@
           <!-- 1. Simplified -->
           <article class="variant-card is-selected" data-variant="simplified" tabindex="0" role="button" aria-pressed="true">
             <header class="variant-head">
-              <h3 class="variant-name">Simplified</h3>
-              <span class="variant-tag mono" data-default-tag="M/L">Active</span>
+              <h3 class="variant-name">Full trace</h3>
+              <span class="variant-tag mono" data-default-tag="filled">Active</span>
             </header>
             <div class="variant-thumb" id="r-simplified"></div>
-            <p class="variant-desc">Faithful M/L path of the traced outline.</p>
+            <p class="variant-desc">Filled trace of the drawing, including any interior holes.</p>
             <footer class="variant-footer">
               <button type="button" class="btn btn-primary btn-sm btn-full dl-btn" data-mode="simplified">
                 <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1215,10 +1215,10 @@
           <article class="variant-card" data-variant="outline" tabindex="0" role="button" aria-pressed="false">
             <header class="variant-head">
               <h3 class="variant-name">Outline only</h3>
-              <span class="variant-tag mono" data-default-tag="stroke">stroke</span>
+              <span class="variant-tag mono" data-default-tag="cut line">cut line</span>
             </header>
             <div class="variant-thumb" id="r-outline"></div>
-            <p class="variant-desc">Outer silhouette of each region — holes and interior detail removed.</p>
+            <p class="variant-desc">Outer silhouette of each shape — holes and interior detail removed.</p>
             <footer class="variant-footer">
               <button type="button" class="btn btn-secondary btn-sm btn-full dl-btn" data-mode="outline">
                 <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1235,10 +1235,10 @@
           <article class="variant-card" data-variant="outline_split" tabindex="0" role="button" aria-pressed="false">
             <header class="variant-head">
               <h3 class="variant-name">Outline, split</h3>
-              <span class="variant-tag mono" data-default-tag="#shape">#shape</span>
+              <span class="variant-tag mono" data-default-tag="grouped">grouped</span>
             </header>
             <div class="variant-thumb" id="r-outline_split"></div>
-            <p class="variant-desc">Each shape in its own group (<code>#shape-1</code> … largest first, <code>#shape-rest</code> for the tail).</p>
+            <p class="variant-desc">Outer silhouettes split into separate groups (<code>#shape-1</code>, <code>#shape-2</code>… largest first).</p>
             <footer class="variant-footer">
               <button type="button" class="btn btn-secondary btn-sm btn-full dl-btn" data-mode="outline_split">
                 <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1258,7 +1258,7 @@
               <span class="variant-tag mono" data-default-tag="1 path">1 path</span>
             </header>
             <div class="variant-thumb" id="r-primitives"></div>
-            <p class="variant-desc">Circles snapped, kept in one path so holes still render.</p>
+            <p class="variant-desc">Near-circular shapes snapped to clean circles in one combined path.</p>
             <footer class="variant-footer">
               <button type="button" class="btn btn-secondary btn-sm btn-full dl-btn" data-mode="primitives">
                 <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1275,10 +1275,10 @@
           <article class="variant-card" data-variant="primitives_split" tabindex="0" role="button" aria-pressed="false">
             <header class="variant-head">
               <h3 class="variant-name">Primitives split</h3>
-              <span class="variant-tag mono text-primary" data-default-tag="#prim">#prim</span>
+              <span class="variant-tag mono" data-default-tag="2 groups">2 groups</span>
             </header>
             <div class="variant-thumb" id="r-primitives_split"></div>
-            <p class="variant-desc">Primitives moved to <code>#primitives</code> group (shown terracotta).</p>
+            <p class="variant-desc">Snapped circles in a separate <code>#primitives</code> group (highlighted here; exports black).</p>
             <footer class="variant-footer">
               <button type="button" class="btn btn-secondary btn-sm btn-full dl-btn" data-mode="primitives_split">
                 <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1298,24 +1298,24 @@
   <script>
     const VARIANT_META = {
       simplified: {
-        title: 'Simplified (polylines)',
-        desc: 'Faithful M/L path of the traced outline.',
+        title: 'Full trace (polylines)',
+        desc: 'Filled trace of the drawing, including any interior holes.',
       },
       outline: {
         title: 'Outline only',
-        desc: 'Outer silhouette of each disconnected region — holes and interior detail removed.',
+        desc: 'Outer silhouette of each shape — holes and interior detail removed.',
       },
       outline_split: {
         title: 'Outline, split shapes',
-        desc: 'Each shape in its own group (#shape-1 … largest first, #shape-rest for the tail).',
+        desc: 'Outer silhouettes split into separate SVG groups (#shape-1, #shape-2… largest first).',
       },
       primitives: {
         title: 'Primitives, single path',
-        desc: 'Circles snapped, kept in one path so holes still render.',
+        desc: 'Near-circular shapes snapped to clean circles in one combined path.',
       },
       primitives_split: {
-        title: 'Primitives, split paths',
-        desc: 'Snapped primitives moved to #primitives group (highlighted in preview; pure black in download).',
+        title: 'Primitives, split groups',
+        desc: 'Snapped circles separated into a #primitives group (highlighted in preview; exports pure black).',
       },
     };
 
@@ -1372,6 +1372,7 @@
       preview.onload = () => {
         if (preview.naturalWidth && preview.naturalHeight) {
           photoDims.textContent = `${preview.naturalWidth} × ${preview.naturalHeight} px`;
+          photoDims.hidden = false;
         }
       };
       preview.src = previewUrl;
@@ -1379,10 +1380,10 @@
       emptyDropzone.hidden = true;
       previewStage.classList.remove('is-empty');
 
-      frameStatusBadge.textContent = 'Frame Ready';
+      frameStatusBadge.textContent = 'Ready to trace';
       frameStatusBadge.className = 'badge badge-success';
       submitBtn.disabled = false;
-      setStatus(`Loaded "${file.name}". Ready to trace 5 SVG cut modes.`);
+      setStatus(`Loaded "${file.name}". Click Trace Drawing to continue.`);
     }
 
     input.addEventListener('change', () => {
@@ -1419,7 +1420,7 @@
       submitIcon.hidden = true;
       submitSpinner.hidden = false;
       submitLabel.textContent = 'Tracing…';
-      setStatus('Uploading photo, detecting 4-corner markers, and tracing 5 SVG variants…', 'working');
+      setStatus('Uploading photo, detecting corner markers, and tracing 5 SVG variants…', 'working');
 
       const form = new FormData();
       form.append('photo', selectedFile);
@@ -1466,7 +1467,7 @@
       if (w && h) {
         const label = `${w} × ${h} mm`;
         stageDims.textContent = label;
-        headerDims.textContent = `Bed ${label}`;
+        headerDims.textContent = `Frame ${label}`;
       }
     }
 
@@ -1556,11 +1557,12 @@
       emptyDropzone.hidden = false;
       previewStage.classList.add('is-empty');
 
-      frameStatusBadge.textContent = 'No Photo';
+      frameStatusBadge.textContent = 'No photo';
       frameStatusBadge.className = 'badge badge-neutral';
-      photoDims.textContent = '228.6 × 165.1 mm';
+      photoDims.textContent = '';
+      photoDims.hidden = true;
       submitBtn.disabled = true;
-      setStatus('Select a photo to begin. Output generates 5 SVG cut modes plus marker and binary debug layers.');
+      setStatus('Choose a photo to begin. Tracing generates 5 SVG options plus marker and threshold previews.');
       variants = {};
     }
 
