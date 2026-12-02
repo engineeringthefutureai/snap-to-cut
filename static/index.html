@@ -2,239 +2,1574 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Snap to Cut</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: sans-serif; background: #f5f5f5; min-height: 100vh;
-           display: flex; align-items: flex-start; justify-content: center;
-           padding: 1rem; }
-    .card { background: #fff; border-radius: 12px; padding: 2rem;
-            max-width: 420px; width: 100%;
-            box-shadow: 0 2px 16px rgba(0,0,0,.12);
-            transition: max-width .2s; }
-    .card.results { max-width: 880px; }
-    h1 { font-size: 1.5rem; margin-bottom: .25rem; }
-    p.sub { color: #666; font-size: .9rem; margin-bottom: 1.5rem; }
+    :root {
+      /* Warm Drafting Paper — Snap to Cut Design System */
+      --primary: #9B2F00;
+      --on-primary: #FFFFFF;
+      --primary-container: #C2410C;
+      --on-primary-container: #FFECE7;
 
-    label.file-btn {
-      display: block; background: #1a73e8; color: #fff;
-      text-align: center; padding: .85rem 1rem; border-radius: 8px;
-      cursor: pointer; font-size: 1rem; transition: background .15s;
+      --secondary: #1D4ED8;
+      --on-secondary: #FFFFFF;
+      --secondary-container: #DCE1FF;
+      --on-secondary-container: #001551;
+
+      --error: #BA1A1A;
+      --on-error: #FFFFFF;
+      --error-container: #FFDAD6;
+      --on-error-container: #93000A;
+
+      --success: #15803D;
+      --on-success: #FFFFFF;
+
+      --warning: #A16207;
+      --on-warning: #FFFFFF;
+      --warning-container: #FEF3C7;
+      --on-warning-container: #451A03;
+
+      --surface: #FCF9F4;
+      --surface-container-lowest: #FFFFFF;
+      --surface-container-low: #F6F3EE;
+      --surface-container: #F0EDE9;
+      --surface-container-high: #EBE8E3;
+      --surface-container-highest: #E5E2DD;
+      --on-surface: #1C1C19;
+      --surface-variant: #FFDBD0;
+      --on-surface-variant: #59413A;
+      --outline: #8D7168;
+      --outline-variant: #E1BFB5;
+
+      --font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
+      --font-body: "Geist", system-ui, -apple-system, sans-serif;
+      --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      --radius-sm: 4px;
+      --radius: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-full: 9999px;
+
+      --space-xs: 4px;
+      --space-sm: 8px;
+      --space-md: 16px;
+      --space-lg: 24px;
+      --space-xl: 32px;
+
+      --transition-fast: 100ms ease-out;
     }
-    label.file-btn:hover { background: #1558b0; }
-    input[type=file] { display: none; }
-    #preview { margin-top: 1rem; max-width: 100%; border-radius: 6px;
-               display: none; }
-    #status { margin-top: 1rem; font-size: .9rem; color: #333; min-height: 1.4em; }
-    #status.error { color: #c0392b; }
-    #status.ok { color: #27ae60; }
 
-    button#submit-btn, button#reset-btn {
-      width: 100%; margin-top: 1rem;
-      color: #fff; border: none;
-      padding: .85rem 1rem; border-radius: 8px;
-      font-size: 1rem; cursor: pointer; transition: background .15s;
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
     }
-    button#submit-btn { display: none; background: #27ae60; }
-    button#submit-btn:hover { background: #1e8449; }
-    button#submit-btn:disabled { background: #aaa; cursor: default; }
-    button#reset-btn { background: #666; }
-    button#reset-btn:hover { background: #444; }
 
-    .variants {
+    [hidden] {
+      display: none !important;
+    }
+
+    body {
+      font-family: var(--font-body);
+      background-color: var(--surface);
+      color: var(--on-surface);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    button, input, label {
+      font-family: inherit;
+    }
+
+    .icon {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    .icon-sm {
+      width: 16px;
+      height: 16px;
+    }
+
+    .icon-lg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 16px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      background: var(--surface-container);
+      color: var(--on-surface);
+      padding: 1px 4px;
+      border-radius: var(--radius-sm);
+    }
+
+    /* ---------- Top Workbench Header ---------- */
+    .topbar {
+      background: var(--surface-container-lowest);
+      border-bottom: 1px solid var(--outline-variant);
+    }
+
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 10px var(--space-md);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius);
+      background: var(--primary);
+      color: var(--on-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 600;
+      line-height: 22px;
+      color: var(--on-surface);
+      display: block;
+    }
+
+    .brand-sub {
+      color: var(--on-surface-variant);
+      display: block;
+    }
+
+    .stepper {
+      display: none;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+
+    .step-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      padding: var(--space-xs) var(--space-sm);
+      border-radius: var(--radius);
+      background: var(--surface-container-low);
+      color: var(--on-surface-variant);
+      border: 1px solid var(--outline-variant);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 16px;
+      letter-spacing: 0.2px;
+      transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+    }
+
+    .step-pill.is-active {
+      background: var(--secondary-container);
+      color: var(--on-secondary-container);
+      border-color: var(--secondary);
+    }
+
+    .step-pill-btn {
+      cursor: pointer;
+    }
+
+    .step-pill-btn:hover:not(.is-active) {
+      background: var(--surface-container);
+      color: var(--on-surface);
+    }
+
+    .step-chevron {
+      color: var(--outline);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      flex-shrink: 0;
+    }
+
+    /* ---------- Badges ---------- */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      padding: var(--space-xs) var(--space-sm);
+      border-radius: var(--radius);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .badge-status {
+      background: var(--secondary-container);
+      color: var(--on-secondary-container);
+    }
+
+    .badge-success {
+      background: var(--success);
+      color: var(--on-success);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 16px;
+      letter-spacing: 0.2px;
+    }
+
+    .badge-neutral {
+      background: var(--surface-container-high);
+      color: var(--on-surface-variant);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 16px;
+      letter-spacing: 0.2px;
+    }
+
+    .desktop-only {
+      display: none;
+    }
+
+    .mobile-only {
+      display: inline-flex;
+    }
+
+    /* ---------- Buttons ---------- */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-sm);
+      padding: 9px var(--space-md);
+      border-radius: var(--radius);
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 20px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-container);
+    }
+
+    .btn-primary:disabled {
+      background: var(--surface-container-highest);
+      color: var(--outline);
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: var(--surface-container-lowest);
+      color: var(--on-surface);
+      border-color: var(--outline-variant);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--surface-container-low);
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 12px;
+      line-height: 16px;
+      letter-spacing: 0.2px;
+      gap: 6px;
+    }
+
+    .btn-full {
+      width: 100%;
+    }
+
+    /* ---------- Main Workbench Layout ---------- */
+    .main {
+      flex: 1;
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: var(--space-md);
+    }
+
+    .card {
+      background: var(--surface-container-lowest);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--radius-md);
+      padding: var(--space-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+    }
+
+    /* ---------- Capture Page ---------- */
+    .hero {
+      margin-bottom: var(--space-md);
+    }
+
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 34px;
+      letter-spacing: -0.25px;
+      color: var(--on-surface);
+      text-wrap: balance;
+    }
+
+    .hero-sub {
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--on-surface-variant);
+      margin-top: var(--space-xs);
+      max-width: 65ch;
+      text-wrap: pretty;
+    }
+
+    .capture-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 1rem;
-      margin-bottom: 1rem;
+      grid-template-columns: 1fr;
+      gap: var(--space-md);
+      align-items: start;
     }
-    .variant {
-      background: #fafafa; border: 1px solid #eee;
-      border-radius: 8px; padding: .75rem;
-      display: flex; flex-direction: column;
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      flex-wrap: wrap;
     }
-    .variant h3 { font-size: .95rem; margin-bottom: .5rem; color: #333; }
-    .variant.debug { background: #fff8e1; border-color: #f0e2a0; }
-    .variant.debug h3 { color: #7a6300; }
-    .variant .hint { font-size: .75rem; color: #888; margin-top: .25rem; min-height: 1em; }
-    .svg-wrap, .img-wrap {
-      background: #fff; border-radius: 6px; padding: .5rem;
-      display: flex; align-items: center; justify-content: center;
-      min-height: 180px; flex: 1;
+
+    .card-header-left {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      min-width: 0;
     }
-    .svg-wrap svg, .img-wrap img {
-      width: 100%; height: auto; max-height: 220px;
-      object-fit: contain; display: block;
+
+    .section-title {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 600;
+      line-height: 24px;
+      color: var(--on-surface);
     }
-    .dl-btn {
-      margin-top: .5rem; background: #1a73e8; color: #fff;
-      border: none; padding: .5rem; border-radius: 4px;
-      cursor: pointer; font-size: .85rem; transition: background .15s;
+
+    .stage-title {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 600;
+      line-height: 28px;
+      color: var(--on-surface);
     }
-    .dl-btn:hover { background: #1558b0; }
+
+    .preview-stage {
+      position: relative;
+      background: var(--surface-container-low);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--radius-md);
+      padding: var(--space-md);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 220px;
+      transition: border-color var(--transition-fast), background-color var(--transition-fast);
+    }
+
+    .preview-stage.is-empty {
+      cursor: pointer;
+    }
+
+    .preview-stage.is-dragover {
+      border-color: var(--secondary);
+      background: var(--secondary-container);
+    }
+
+    .empty-dropzone {
+      width: 100%;
+      border: 1.5px dashed var(--outline-variant);
+      border-radius: var(--radius);
+      padding: var(--space-xl) var(--space-md);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: var(--space-sm);
+      position: relative;
+    }
+
+    /* Subtle 4-corner fiducial indicator marks in empty dropzone */
+    .corner-mark {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border: 2px solid var(--outline);
+      opacity: 0.45;
+    }
+    .corner-tl { top: 10px; left: 10px; border-right: 0; border-bottom: 0; }
+    .corner-tr { top: 10px; right: 10px; border-left: 0; border-bottom: 0; }
+    .corner-bl { bottom: 10px; left: 10px; border-right: 0; border-top: 0; }
+    .corner-br { bottom: 10px; right: 10px; border-left: 0; border-top: 0; }
+
+    .empty-icon-wrap {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--radius);
+      background: var(--surface-container-lowest);
+      border: 1px solid var(--outline-variant);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .empty-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--on-surface);
+    }
+
+    .empty-hint {
+      font-size: 13px;
+      color: var(--on-surface-variant);
+    }
+
+    #preview {
+      width: 100%;
+      max-height: 240px;
+      object-fit: contain;
+      border-radius: var(--radius);
+      display: block;
+    }
+
+    .action-bar {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-sm);
+      padding-top: var(--space-xs);
+    }
+
+    .status-text {
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--on-surface-variant);
+    }
+
+    .status-text.is-error {
+      background: var(--error-container);
+      color: var(--on-error-container);
+      border: 1px solid var(--error);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      font-weight: 500;
+    }
+
+    .status-text.is-working {
+      color: var(--secondary);
+      font-weight: 500;
+    }
+
+    /* Checklist & Calibration Sidebar */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+    }
+
+    .checklist {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+    }
+
+    .checklist-item {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-sm);
+    }
+
+    .badge-num {
+      width: 24px;
+      height: 24px;
+      border-radius: var(--radius-full);
+      background: var(--surface-container-high);
+      color: var(--on-surface);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .checklist-title {
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 20px;
+      color: var(--on-surface);
+    }
+
+    .checklist-desc {
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--on-surface-variant);
+      margin-top: 2px;
+    }
+
+    .specs-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-sm);
+    }
+
+    .spec-box {
+      background: var(--surface-container-lowest);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--radius);
+      padding: var(--space-sm);
+    }
+
+    .spec-label {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--on-surface-variant);
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .spec-val {
+      color: var(--on-surface);
+      display: block;
+    }
+
+    .text-secondary {
+      color: var(--secondary);
+    }
+
+    .text-primary {
+      color: var(--primary);
+    }
+
+    .text-muted {
+      color: var(--on-surface-variant);
+    }
+
+    /* ---------- Results & Export Page ---------- */
+    .results-stack {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-lg);
+    }
+
+    .workbench-split {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-md);
+      align-items: stretch;
+    }
+
+    /* On mobile, show Active Traced SVG Stage above Source & Calibration */
+    .stage-pane {
+      order: -1;
+    }
+
+    .inspector-pane {
+      order: 0;
+    }
+
+    .tablist {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      padding: var(--space-xs);
+      background: var(--surface-container);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--radius);
+      width: fit-content;
+      max-width: 100%;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 16px;
+      letter-spacing: 0.2px;
+      color: var(--on-surface-variant);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+    }
+
+    .tab-btn:hover {
+      color: var(--on-surface);
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--surface-container-lowest);
+      color: var(--on-surface);
+      border-color: var(--outline-variant);
+    }
+
+    .tab-panel {
+      flex: 1;
+      background: var(--surface-container-low);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--radius);
+      padding: var(--space-sm);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-sm);
+      min-height: 220px;
+    }
+
+    .tab-panel img {
+      width: 100%;
+      max-height: 250px;
+      object-fit: contain;
+      border-radius: var(--radius-sm);
+      display: block;
+    }
+
+    .panel-caption {
+      font-size: 12px;
+      line-height: 17px;
+      color: var(--on-surface-variant);
+      text-align: center;
+    }
+
+    .stage-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-sm) var(--space-md);
+    }
+
+    .stage-header-meta {
+      min-width: 0;
+      flex: 1 1 220px;
+    }
+
+    .stage-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .stage-preview {
+      flex: 1;
+      background: var(--surface-container-lowest);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--radius);
+      padding: var(--space-md);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 220px;
+    }
+
+    .stage-preview svg {
+      width: 100%;
+      height: auto;
+      max-height: 290px;
+      display: block;
+    }
+
+    /* Variant Cards Grid */
+    .variants-section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+    }
+
+    .variants-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--space-xs);
+    }
+
+    .variants-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-md);
+      align-items: stretch;
+    }
+
+    .variant-card {
+      background: var(--surface-container-lowest);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--radius-md);
+      padding: var(--space-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+      cursor: pointer;
+      transition: border-color var(--transition-fast), background-color var(--transition-fast);
+    }
+
+    .variant-card:hover:not(.is-selected) {
+      border-color: var(--outline);
+    }
+
+    .variant-card.is-selected {
+      border: 2px solid var(--secondary);
+      padding: 15px; /* Keep inner box aligned despite 2px border */
+    }
+
+    .variant-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-xs);
+      min-width: 0;
+    }
+
+    .variant-name {
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 20px;
+      color: var(--on-surface);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .variant-tag {
+      color: var(--on-surface-variant);
+      flex-shrink: 0;
+    }
+
+    .variant-card.is-selected .variant-tag {
+      color: var(--secondary);
+    }
+
+    .variant-thumb {
+      background: var(--surface-container-low);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--radius);
+      padding: var(--space-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 110px;
+    }
+
+    .variant-thumb svg {
+      width: 100%;
+      height: auto;
+      max-height: 96px;
+      display: block;
+    }
+
+    .variant-desc {
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--on-surface-variant);
+      flex: 1;
+    }
+
+    .variant-footer {
+      margin-top: var(--space-xs);
+    }
+
+    /* Loading spinner */
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-top-color: currentColor;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+
+    /* ---------- Responsive Breakpoints ---------- */
+    @media (min-width: 640px) {
+      .action-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .variants-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 768px) {
+      .topbar-inner {
+        padding: var(--space-md) var(--space-lg);
+      }
+
+      .brand-mark {
+        width: 36px;
+        height: 36px;
+      }
+
+      .stepper {
+        display: flex;
+      }
+
+      .desktop-only {
+        display: inline-flex;
+      }
+
+      .mobile-only {
+        display: none;
+      }
+
+      .main {
+        padding: var(--space-xl) var(--space-lg);
+      }
+
+      .hero {
+        margin-bottom: var(--space-lg);
+      }
+
+      .hero-title {
+        font-size: 36px;
+        line-height: 42px;
+        letter-spacing: -0.5px;
+      }
+
+      .hero-sub {
+        font-size: 14px;
+        line-height: 21px;
+      }
+
+      .card {
+        padding: var(--space-lg);
+      }
+
+      .card-compact {
+        padding: var(--space-md);
+      }
+
+      #preview {
+        max-height: 380px;
+      }
+
+      .preview-stage {
+        min-height: 300px;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .capture-grid {
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        gap: var(--space-lg);
+      }
+
+      .workbench-split {
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+        gap: var(--space-lg);
+      }
+
+      .stage-pane {
+        order: 0;
+      }
+
+      .tab-panel,
+      .stage-preview {
+        min-height: 280px;
+      }
+
+      .variants-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+      }
+    }
   </style>
 </head>
 <body>
-<div class="card" id="card">
-  <h1>Snap to Cut</h1>
+  <!-- Top Workbench Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="6" cy="6" r="3"/>
+            <circle cx="6" cy="18" r="3"/>
+            <line x1="20" y1="4" x2="8.12" y2="15.88"/>
+            <line x1="14.47" y1="14.48" x2="20" y2="20"/>
+            <line x1="8.12" y1="8.12" x2="12" y2="12"/>
+          </svg>
+        </div>
+        <div>
+          <span class="brand-title">Snap to Cut</span>
+          <span class="brand-sub mono" id="header-dims">Bed 228.6 × 165.1 mm</span>
+        </div>
+      </div>
 
-  <section id="capture-page">
-    <p class="sub">Photo of your drawing inside the marker frame → cut-ready SVG</p>
+      <nav aria-label="Workflow steps" class="stepper">
+        <button type="button" id="step-1-pill" class="step-pill step-pill-btn is-active" aria-current="step">
+          <span class="mono">01</span>
+          <span>Capture Photo</span>
+        </button>
+        <svg class="icon step-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6"/>
+        </svg>
+        <div id="step-2-pill" class="step-pill">
+          <span class="mono">02</span>
+          <span>Trace &amp; Export</span>
+        </div>
+      </nav>
 
-    <label class="file-btn" for="photo-input">📷 Choose / Take Photo</label>
-    <input type="file" id="photo-input" accept="image/*" capture="environment">
+      <div class="topbar-right">
+        <!-- Shown on Capture step -->
+        <span id="capture-badge-desktop" class="badge badge-status mono desktop-only" role="status">Potrace + ArUco</span>
+        <span id="capture-badge-mobile" class="badge badge-status mono mobile-only" role="status">Step 1/2</span>
 
-    <img id="preview" alt="Selected photo preview">
-    <button id="submit-btn">Trace →</button>
-  </section>
-
-  <section id="results-page" hidden>
-    <p class="sub">Pick the variant that suits best, then download:</p>
-    <div class="variants">
-      <article class="variant">
-        <h3>Original photo</h3>
-        <div class="img-wrap"><img id="r-original" alt=""></div>
-        <p class="hint">&nbsp;</p>
-      </article>
-      <article class="variant debug">
-        <h3>Markers detected (debug)</h3>
-        <div class="img-wrap"><img id="r-annotated" alt=""></div>
-        <p class="hint">Green = markers, orange = frame edge, red = working area (after burn inset).</p>
-      </article>
-      <article class="variant debug">
-        <h3>Binary (debug)</h3>
-        <div class="img-wrap"><img id="r-binary" alt=""></div>
-        <p class="hint">What potrace sees after threshold + marker mask.</p>
-      </article>
-      <article class="variant">
-        <h3>Simplified (polylines)</h3>
-        <div class="svg-wrap" id="r-simplified"></div>
-        <button class="dl-btn" data-mode="simplified">Download SVG</button>
-        <p class="hint">Faithful M/L path of the traced outline.</p>
-      </article>
-      <article class="variant">
-        <h3>Outline only</h3>
-        <div class="svg-wrap" id="r-outline"></div>
-        <button class="dl-btn" data-mode="outline">Download SVG</button>
-        <p class="hint">Outer silhouette of each disconnected region — holes and interior detail removed.</p>
-      </article>
-      <article class="variant">
-        <h3>Outline, split shapes</h3>
-        <div class="svg-wrap" id="r-outline_split"></div>
-        <button class="dl-btn" data-mode="outline_split">Download SVG</button>
-        <p class="hint">Each shape in its own group (<code>#shape-1</code> … largest first, <code>#shape-rest</code> for the tail).</p>
-      </article>
-      <article class="variant">
-        <h3>Primitives, single path</h3>
-        <div class="svg-wrap" id="r-primitives"></div>
-        <button class="dl-btn" data-mode="primitives">Download SVG</button>
-        <p class="hint">Circles snapped, kept in one path so holes still render.</p>
-      </article>
-      <article class="variant">
-        <h3>Primitives, split paths</h3>
-        <div class="svg-wrap" id="r-primitives_split"></div>
-        <button class="dl-btn" data-mode="primitives_split">Download SVG</button>
-        <p class="hint">Primitives moved to <code>#primitives</code> group (shown red).</p>
-      </article>
+        <!-- Shown on Results step -->
+        <button id="reset-btn" type="button" class="btn btn-secondary btn-sm" hidden>
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"/>
+            <polyline points="12 19 5 12 12 5"/>
+          </svg>
+          <span>New Photo</span>
+        </button>
+      </div>
     </div>
-    <button id="reset-btn">← Take another photo</button>
-  </section>
+  </header>
 
-  <div id="status"></div>
-</div>
+  <!-- Main Workbench -->
+  <main class="main">
+    <!-- ==================== STEP 1: CAPTURE ==================== -->
+    <section id="capture-page">
+      <div class="hero">
+        <h1 class="hero-title">Turn a marker-framed sketch into cut-ready SVGs</h1>
+        <p class="hero-sub">
+          Upload or snap a photo of your drawing inside the 4-corner fiducial frame. We rectify perspective, mask markers, and trace five vector variants.
+        </p>
+      </div>
 
-<script>
-  const card = document.getElementById('card');
-  const capturePage = document.getElementById('capture-page');
-  const resultsPage = document.getElementById('results-page');
-  const input = document.getElementById('photo-input');
-  const preview = document.getElementById('preview');
-  const submitBtn = document.getElementById('submit-btn');
-  const resetBtn = document.getElementById('reset-btn');
-  const status = document.getElementById('status');
-  const originalImg = document.getElementById('r-original');
+      <div class="capture-grid">
+        <!-- Left Pane: Photo Input & Preview Stage -->
+        <section class="card">
+          <div class="card-header">
+            <div class="card-header-left">
+              <h2 class="section-title">Photo input</h2>
+              <span id="frame-status-badge" class="badge badge-neutral" role="status">No Photo</span>
+            </div>
+            <span id="photo-dims" class="mono text-muted">228.6 × 165.1 mm</span>
+          </div>
 
-  let variants = {};  // mode -> svg string
+          <div id="preview-stage" class="preview-stage is-empty">
+            <div id="empty-dropzone" class="empty-dropzone">
+              <span class="corner-mark corner-tl" aria-hidden="true"></span>
+              <span class="corner-mark corner-tr" aria-hidden="true"></span>
+              <span class="corner-mark corner-bl" aria-hidden="true"></span>
+              <span class="corner-mark corner-br" aria-hidden="true"></span>
+              <div class="empty-icon-wrap" aria-hidden="true">
+                <svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                  <circle cx="12" cy="13" r="4"/>
+                </svg>
+              </div>
+              <p class="empty-title">Choose a photo or drop it here</p>
+              <p class="empty-hint">Keep all 4 corner ArUco markers inside the frame</p>
+            </div>
+            <img id="preview" alt="Selected photo preview" hidden>
+          </div>
 
-  input.addEventListener('change', () => {
-    const file = input.files[0];
-    if (!file) return;
-    preview.src = URL.createObjectURL(file);
-    preview.style.display = 'block';
-    submitBtn.style.display = 'block';
-    status.textContent = '';
-    status.className = '';
-  });
+          <div class="action-bar">
+            <label for="photo-input" class="btn btn-secondary">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                <circle cx="12" cy="13" r="4"/>
+              </svg>
+              <span>Choose or Take Photo</span>
+            </label>
+            <input type="file" id="photo-input" accept="image/*" capture="environment" hidden>
 
-  submitBtn.addEventListener('click', async () => {
-    const file = input.files[0];
-    if (!file) return;
+            <button id="submit-btn" type="button" class="btn btn-primary" disabled>
+              <svg id="submit-icon" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 4V2"/>
+                <path d="M15 16v-2"/>
+                <path d="M8 9h2"/>
+                <path d="M20 9h2"/>
+                <path d="M17.8 11.8 19 13"/>
+                <path d="M15 9h.01"/>
+                <path d="M17.8 6.2 19 5"/>
+                <path d="m3 21 9-9"/>
+                <path d="M12.2 6.2 11 5"/>
+              </svg>
+              <span id="submit-spinner" class="spinner" hidden aria-hidden="true"></span>
+              <span id="submit-label">Trace Drawing</span>
+            </button>
+          </div>
 
-    submitBtn.disabled = true;
-    status.className = '';
-    status.textContent = 'Uploading and tracing…';
+          <p id="status" class="status-text" role="status" aria-live="polite">
+            Select a photo to begin. Output generates 5 SVG cut modes plus marker and binary debug layers.
+          </p>
+        </section>
 
-    const form = new FormData();
-    form.append('photo', file);
+        <!-- Right Pane: 3-Step Marker Checklist & Output Calibration -->
+        <aside class="sidebar">
+          <article class="card">
+            <header class="card-header">
+              <h2 class="section-title">Marker frame checklist</h2>
+              <span class="mono text-muted">3 checks</span>
+            </header>
 
-    try {
-      const resp = await fetch('/trace', { method: 'POST', body: form });
+            <ol class="checklist">
+              <li class="checklist-item">
+                <span class="badge-num mono">1</span>
+                <div>
+                  <h3 class="checklist-title">Keep all 4 corner markers visible</h3>
+                  <p class="checklist-desc">
+                    Do not crop or cover the black square fiducials. They define the 228.6 × 165.1 mm scale.
+                  </p>
+                </div>
+              </li>
 
-      if (resp.ok) {
-        variants = await resp.json();
-        showResults(file);
-        status.textContent = '';
-      } else {
-        const err = await resp.json();
-        status.textContent = `Error [${err.stage}]: ${err.error}`;
-        status.className = 'error';
-      }
-    } catch (e) {
-      status.textContent = `Network error: ${e.message}`;
-      status.className = 'error';
-    } finally {
-      submitBtn.disabled = false;
+              <li class="checklist-item">
+                <span class="badge-num mono">2</span>
+                <div>
+                  <h3 class="checklist-title">Draw with crisp dark ink</h3>
+                  <p class="checklist-desc">
+                    Felt-tip or black marker lines threshold cleanly without broken contours.
+                  </p>
+                </div>
+              </li>
+
+              <li class="checklist-item">
+                <span class="badge-num mono">3</span>
+                <div>
+                  <h3 class="checklist-title">Avoid harsh shadows across paper</h3>
+                  <p class="checklist-desc">
+                    Even overhead lighting prevents false speckles in the binary trace mask.
+                  </p>
+                </div>
+              </li>
+            </ol>
+          </article>
+
+          <article class="card card-compact">
+            <header class="card-header">
+              <h3 class="checklist-title">Output calibration</h3>
+              <span class="mono text-secondary">SVG 1.1</span>
+            </header>
+            <div class="specs-grid">
+              <div class="spec-box">
+                <span class="spec-label">Working area</span>
+                <span class="spec-val mono">228.6 × 165.1 mm</span>
+              </div>
+              <div class="spec-box">
+                <span class="spec-label">SVG variants</span>
+                <span class="spec-val mono">5 cut modes</span>
+              </div>
+            </div>
+          </article>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 2: RESULTS & EXPORT ==================== -->
+    <section id="results-page" class="results-stack" hidden>
+      <!-- Split Preview Workbench -->
+      <section class="workbench-split">
+        <!-- Left (Desktop): Source & Calibration Inspector -->
+        <div class="card card-compact inspector-pane">
+          <div class="card-header">
+            <h1 class="section-title">Source &amp; Calibration</h1>
+            <span class="badge badge-success" role="status">4/4 Markers</span>
+          </div>
+
+          <div role="tablist" aria-label="Source and debug views" class="tablist">
+            <button role="tab" type="button" id="tab-original" aria-selected="true" aria-controls="panel-original" tabindex="0" class="tab-btn">
+              Original
+            </button>
+            <button role="tab" type="button" id="tab-markers" aria-selected="false" aria-controls="panel-markers" tabindex="-1" class="tab-btn">
+              Markers Debug
+            </button>
+            <button role="tab" type="button" id="tab-binary" aria-selected="false" aria-controls="panel-binary" tabindex="-1" class="tab-btn">
+              Binary
+            </button>
+          </div>
+
+          <div role="tabpanel" id="panel-original" aria-labelledby="tab-original" class="tab-panel">
+            <img id="r-original" alt="Original uploaded drawing photo">
+          </div>
+
+          <div role="tabpanel" id="panel-markers" aria-labelledby="tab-markers" class="tab-panel" hidden>
+            <img id="r-annotated" alt="Detected ArUco markers and frame boundary overlay">
+            <p class="panel-caption">
+              Green = markers, orange = frame edge, red = working area after burn inset.
+            </p>
+          </div>
+
+          <div role="tabpanel" id="panel-binary" aria-labelledby="tab-binary" class="tab-panel" hidden>
+            <img id="r-binary" alt="Binary thresholded image fed to Potrace">
+            <p class="panel-caption">
+              What Potrace sees after adaptive threshold + marker mask.
+            </p>
+          </div>
+        </div>
+
+        <!-- Right (Desktop) / Top (Mobile): Active Traced SVG Stage -->
+        <div class="card card-compact stage-pane">
+          <div class="stage-header">
+            <div class="stage-header-meta">
+              <h2 id="stage-title" class="stage-title">Simplified (polylines)</h2>
+              <p id="stage-desc" class="checklist-desc">Faithful M/L path of the traced outline.</p>
+            </div>
+            <div class="stage-actions">
+              <span id="stage-dims" class="badge badge-status mono" role="status">228.6 × 165.1 mm</span>
+              <button id="stage-dl-btn" type="button" class="btn btn-primary">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>Download SVG</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="stage-preview" class="stage-preview"></div>
+        </div>
+      </section>
+
+      <!-- Direct Download Grid: 5 SVG Cut Variants -->
+      <section class="variants-section">
+        <div class="variants-header">
+          <h2 class="stage-title">Cut-ready SVG variants</h2>
+          <span class="checklist-desc">Click any variant to inspect above, or download directly.</span>
+        </div>
+
+        <div class="variants-grid">
+          <!-- 1. Simplified -->
+          <article class="variant-card is-selected" data-variant="simplified" tabindex="0" role="button" aria-pressed="true">
+            <header class="variant-head">
+              <h3 class="variant-name">Simplified</h3>
+              <span class="variant-tag mono" data-default-tag="M/L">Active</span>
+            </header>
+            <div class="variant-thumb" id="r-simplified"></div>
+            <p class="variant-desc">Faithful M/L path of the traced outline.</p>
+            <footer class="variant-footer">
+              <button type="button" class="btn btn-primary btn-sm btn-full dl-btn" data-mode="simplified">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>Download SVG</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- 2. Outline only -->
+          <article class="variant-card" data-variant="outline" tabindex="0" role="button" aria-pressed="false">
+            <header class="variant-head">
+              <h3 class="variant-name">Outline only</h3>
+              <span class="variant-tag mono" data-default-tag="stroke">stroke</span>
+            </header>
+            <div class="variant-thumb" id="r-outline"></div>
+            <p class="variant-desc">Outer silhouette of each region — holes and interior detail removed.</p>
+            <footer class="variant-footer">
+              <button type="button" class="btn btn-secondary btn-sm btn-full dl-btn" data-mode="outline">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>Download SVG</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- 3. Outline, split shapes -->
+          <article class="variant-card" data-variant="outline_split" tabindex="0" role="button" aria-pressed="false">
+            <header class="variant-head">
+              <h3 class="variant-name">Outline, split</h3>
+              <span class="variant-tag mono" data-default-tag="#shape">#shape</span>
+            </header>
+            <div class="variant-thumb" id="r-outline_split"></div>
+            <p class="variant-desc">Each shape in its own group (<code>#shape-1</code> … largest first, <code>#shape-rest</code> for the tail).</p>
+            <footer class="variant-footer">
+              <button type="button" class="btn btn-secondary btn-sm btn-full dl-btn" data-mode="outline_split">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>Download SVG</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- 4. Primitives, single path -->
+          <article class="variant-card" data-variant="primitives" tabindex="0" role="button" aria-pressed="false">
+            <header class="variant-head">
+              <h3 class="variant-name">Primitives</h3>
+              <span class="variant-tag mono" data-default-tag="1 path">1 path</span>
+            </header>
+            <div class="variant-thumb" id="r-primitives"></div>
+            <p class="variant-desc">Circles snapped, kept in one path so holes still render.</p>
+            <footer class="variant-footer">
+              <button type="button" class="btn btn-secondary btn-sm btn-full dl-btn" data-mode="primitives">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>Download SVG</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- 5. Primitives, split paths -->
+          <article class="variant-card" data-variant="primitives_split" tabindex="0" role="button" aria-pressed="false">
+            <header class="variant-head">
+              <h3 class="variant-name">Primitives split</h3>
+              <span class="variant-tag mono text-primary" data-default-tag="#prim">#prim</span>
+            </header>
+            <div class="variant-thumb" id="r-primitives_split"></div>
+            <p class="variant-desc">Primitives moved to <code>#primitives</code> group (shown terracotta).</p>
+            <footer class="variant-footer">
+              <button type="button" class="btn btn-secondary btn-sm btn-full dl-btn" data-mode="primitives_split">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>Download SVG</span>
+              </button>
+            </footer>
+          </article>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const VARIANT_META = {
+      simplified: {
+        title: 'Simplified (polylines)',
+        desc: 'Faithful M/L path of the traced outline.',
+      },
+      outline: {
+        title: 'Outline only',
+        desc: 'Outer silhouette of each disconnected region — holes and interior detail removed.',
+      },
+      outline_split: {
+        title: 'Outline, split shapes',
+        desc: 'Each shape in its own group (#shape-1 … largest first, #shape-rest for the tail).',
+      },
+      primitives: {
+        title: 'Primitives, single path',
+        desc: 'Circles snapped, kept in one path so holes still render.',
+      },
+      primitives_split: {
+        title: 'Primitives, split paths',
+        desc: 'Snapped primitives moved to #primitives group (highlighted in preview; pure black in download).',
+      },
+    };
+
+    const capturePage = document.getElementById('capture-page');
+    const resultsPage = document.getElementById('results-page');
+    const step1Pill = document.getElementById('step-1-pill');
+    const step2Pill = document.getElementById('step-2-pill');
+    const captureBadgeDesktop = document.getElementById('capture-badge-desktop');
+    const captureBadgeMobile = document.getElementById('capture-badge-mobile');
+    const resetBtn = document.getElementById('reset-btn');
+    const headerDims = document.getElementById('header-dims');
+
+    const input = document.getElementById('photo-input');
+    const previewStage = document.getElementById('preview-stage');
+    const emptyDropzone = document.getElementById('empty-dropzone');
+    const preview = document.getElementById('preview');
+    const frameStatusBadge = document.getElementById('frame-status-badge');
+    const photoDims = document.getElementById('photo-dims');
+    const submitBtn = document.getElementById('submit-btn');
+    const submitIcon = document.getElementById('submit-icon');
+    const submitSpinner = document.getElementById('submit-spinner');
+    const submitLabel = document.getElementById('submit-label');
+    const statusEl = document.getElementById('status');
+
+    const originalImg = document.getElementById('r-original');
+    const annotatedImg = document.getElementById('r-annotated');
+    const binaryImg = document.getElementById('r-binary');
+    const stageTitle = document.getElementById('stage-title');
+    const stageDesc = document.getElementById('stage-desc');
+    const stageDims = document.getElementById('stage-dims');
+    const stagePreview = document.getElementById('stage-preview');
+    const stageDlBtn = document.getElementById('stage-dl-btn');
+
+    const variantCards = document.querySelectorAll('.variant-card');
+    const tabs = document.querySelectorAll('[role="tab"]');
+    const panels = document.querySelectorAll('[role="tabpanel"]');
+
+    let selectedFile = null;
+    let previewUrl = null;
+    let variants = {};
+    let activeMode = 'simplified';
+
+    function setStatus(message, kind = '') {
+      statusEl.textContent = message;
+      statusEl.className = 'status-text' + (kind ? ` is-${kind}` : '');
     }
-  });
 
-  function showResults(originalFile) {
-    originalImg.src = URL.createObjectURL(originalFile);
+    function setPhoto(file) {
+      if (!file) return;
+      selectedFile = file;
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(file);
 
-    document.getElementById('r-simplified').innerHTML = variants.simplified;
-    document.getElementById('r-outline').innerHTML = variants.outline;
-    document.getElementById('r-outline_split').innerHTML = variants.outline_split;
-    document.getElementById('r-primitives').innerHTML = variants.primitives;
-    document.getElementById('r-primitives_split').innerHTML = variants.primitives_split;
-    document.getElementById('r-annotated').src = variants.debug_annotated;
-    document.getElementById('r-binary').src = variants.debug_binary;
+      preview.onload = () => {
+        if (preview.naturalWidth && preview.naturalHeight) {
+          photoDims.textContent = `${preview.naturalWidth} × ${preview.naturalHeight} px`;
+        }
+      };
+      preview.src = previewUrl;
+      preview.hidden = false;
+      emptyDropzone.hidden = true;
+      previewStage.classList.remove('is-empty');
 
-    // In the split-paths preview only, color the #primitives group red so
-    // the user can see at a glance which contours got snapped.  The download
-    // pulls the unmodified SVG string from `variants`, so the file stays
-    // pure black.
-    const splitPrim = document.querySelector('#r-primitives_split #primitives');
-    if (splitPrim) splitPrim.setAttribute('fill', '#c0392b');
+      frameStatusBadge.textContent = 'Frame Ready';
+      frameStatusBadge.className = 'badge badge-success';
+      submitBtn.disabled = false;
+      setStatus(`Loaded "${file.name}". Ready to trace 5 SVG cut modes.`);
+    }
 
-    capturePage.hidden = true;
-    resultsPage.hidden = false;
-    card.classList.add('results');
-  }
+    input.addEventListener('change', () => {
+      const file = input.files && input.files[0];
+      if (file) setPhoto(file);
+    });
 
-  resetBtn.addEventListener('click', () => {
-    capturePage.hidden = false;
-    resultsPage.hidden = true;
-    card.classList.remove('results');
-    input.value = '';
-    preview.style.display = 'none';
-    submitBtn.style.display = 'none';
-    status.textContent = '';
-    status.className = '';
-    variants = {};
-  });
+    // Click on empty dropzone opens file picker
+    previewStage.addEventListener('click', () => {
+      if (!selectedFile) input.click();
+    });
 
-  document.querySelectorAll('.dl-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const mode = btn.dataset.mode;
+    // Drag & drop support on preview stage
+    previewStage.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      previewStage.classList.add('is-dragover');
+    });
+    previewStage.addEventListener('dragleave', () => {
+      previewStage.classList.remove('is-dragover');
+    });
+    previewStage.addEventListener('drop', (e) => {
+      e.preventDefault();
+      previewStage.classList.remove('is-dragover');
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file && file.type.startsWith('image/')) {
+        setPhoto(file);
+      }
+    });
+
+    submitBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+
+      submitBtn.disabled = true;
+      submitIcon.hidden = true;
+      submitSpinner.hidden = false;
+      submitLabel.textContent = 'Tracing…';
+      setStatus('Uploading photo, detecting 4-corner markers, and tracing 5 SVG variants…', 'working');
+
+      const form = new FormData();
+      form.append('photo', selectedFile);
+
+      try {
+        const resp = await fetch('/trace', { method: 'POST', body: form });
+
+        if (resp.ok) {
+          variants = await resp.json();
+          showResults();
+          setStatus('');
+        } else {
+          let errMsg = `Request failed (${resp.status})`;
+          try {
+            const err = await resp.json();
+            errMsg = `Error [${err.stage}]: ${err.error}`;
+          } catch (_) {}
+          setStatus(errMsg, 'error');
+        }
+      } catch (e) {
+        setStatus(`Network error: ${e.message}`, 'error');
+      } finally {
+        submitBtn.disabled = !selectedFile;
+        submitIcon.hidden = false;
+        submitSpinner.hidden = true;
+        submitLabel.textContent = 'Trace Drawing';
+      }
+    });
+
+    function colorizeSplitPrimitives(container) {
+      // In preview only, highlight #primitives in terracotta so snapped contours
+      // stand out; the downloaded SVG stays unmodified pure black.
+      const splitPrim = container.querySelector('#primitives');
+      if (splitPrim) splitPrim.setAttribute('fill', '#9B2F00');
+    }
+
+    function updateStageDimensionsFromSvg(svgString) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(svgString, 'image/svg+xml');
+      const svgEl = doc.querySelector('svg');
+      if (!svgEl) return;
+      const w = (svgEl.getAttribute('width') || '').replace(/mm$/i, '');
+      const h = (svgEl.getAttribute('height') || '').replace(/mm$/i, '');
+      if (w && h) {
+        const label = `${w} × ${h} mm`;
+        stageDims.textContent = label;
+        headerDims.textContent = `Bed ${label}`;
+      }
+    }
+
+    function selectVariant(mode) {
+      if (!variants[mode]) return;
+      activeMode = mode;
+
+      const meta = VARIANT_META[mode];
+      stageTitle.textContent = meta.title;
+      stageDesc.textContent = meta.desc;
+      stagePreview.innerHTML = variants[mode];
+      if (mode === 'primitives_split') {
+        colorizeSplitPrimitives(stagePreview);
+      }
+
+      variantCards.forEach((card) => {
+        const isMatch = card.dataset.variant === mode;
+        card.classList.toggle('is-selected', isMatch);
+        card.setAttribute('aria-pressed', String(isMatch));
+
+        const tag = card.querySelector('.variant-tag');
+        if (tag) {
+          tag.textContent = isMatch ? 'Active' : tag.dataset.defaultTag;
+        }
+
+        const btn = card.querySelector('.dl-btn');
+        if (btn) {
+          btn.classList.toggle('btn-primary', isMatch);
+          btn.classList.toggle('btn-secondary', !isMatch);
+        }
+      });
+    }
+
+    function showResults() {
+      originalImg.src = previewUrl;
+      annotatedImg.src = variants.debug_annotated;
+      binaryImg.src = variants.debug_binary;
+
+      document.getElementById('r-simplified').innerHTML = variants.simplified;
+      document.getElementById('r-outline').innerHTML = variants.outline;
+      document.getElementById('r-outline_split').innerHTML = variants.outline_split;
+      document.getElementById('r-primitives').innerHTML = variants.primitives;
+      const primSplitWrap = document.getElementById('r-primitives_split');
+      primSplitWrap.innerHTML = variants.primitives_split;
+      colorizeSplitPrimitives(primSplitWrap);
+
+      updateStageDimensionsFromSvg(variants.simplified);
+      activateTab(document.getElementById('tab-original'));
+      selectVariant('simplified');
+
+      capturePage.hidden = true;
+      resultsPage.hidden = false;
+
+      step1Pill.classList.remove('is-active');
+      step1Pill.removeAttribute('aria-current');
+      step2Pill.classList.add('is-active');
+      step2Pill.setAttribute('aria-current', 'step');
+
+      captureBadgeDesktop.hidden = true;
+      captureBadgeMobile.hidden = true;
+      resetBtn.hidden = false;
+
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    function resetToCapture() {
+      capturePage.hidden = false;
+      resultsPage.hidden = true;
+
+      step1Pill.classList.add('is-active');
+      step1Pill.setAttribute('aria-current', 'step');
+      step2Pill.classList.remove('is-active');
+      step2Pill.removeAttribute('aria-current');
+
+      captureBadgeDesktop.hidden = false;
+      captureBadgeMobile.hidden = false;
+      resetBtn.hidden = true;
+
+      input.value = '';
+      selectedFile = null;
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+      }
+      preview.removeAttribute('src');
+      preview.hidden = true;
+      emptyDropzone.hidden = false;
+      previewStage.classList.add('is-empty');
+
+      frameStatusBadge.textContent = 'No Photo';
+      frameStatusBadge.className = 'badge badge-neutral';
+      photoDims.textContent = '228.6 × 165.1 mm';
+      submitBtn.disabled = true;
+      setStatus('Select a photo to begin. Output generates 5 SVG cut modes plus marker and binary debug layers.');
+      variants = {};
+    }
+
+    resetBtn.addEventListener('click', resetToCapture);
+    step1Pill.addEventListener('click', () => {
+      if (!resultsPage.hidden) resetToCapture();
+    });
+
+    function downloadVariant(mode) {
       const svg = variants[mode];
       if (!svg) return;
       const blob = new Blob([svg], { type: 'image/svg+xml' });
@@ -244,8 +1579,51 @@
       a.download = `trace-${mode}.svg`;
       a.click();
       URL.revokeObjectURL(url);
+    }
+
+    stageDlBtn.addEventListener('click', () => downloadVariant(activeMode));
+
+    variantCards.forEach((card) => {
+      card.addEventListener('click', () => selectVariant(card.dataset.variant));
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectVariant(card.dataset.variant);
+        }
+      });
     });
-  });
-</script>
+
+    document.querySelectorAll('.dl-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        downloadVariant(btn.dataset.mode);
+      });
+    });
+
+    // Accessible horizontal tabs for Source & Calibration
+    function activateTab(tab) {
+      tabs.forEach((t) => {
+        const selected = t === tab;
+        t.setAttribute('aria-selected', String(selected));
+        t.setAttribute('tabindex', selected ? '0' : '-1');
+      });
+      panels.forEach((p) => {
+        p.hidden = p.id !== tab.getAttribute('aria-controls');
+      });
+    }
+
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener('click', () => activateTab(tab));
+      tab.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const dir = e.key === 'ArrowRight' ? 1 : -1;
+          const next = tabs[(idx + dir + tabs.length) % tabs.length];
+          activateTab(next);
+          next.focus();
+        }
+      });
+    });
+  </script>
 </body>
 </html>
